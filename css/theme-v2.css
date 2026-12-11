@@ -1,0 +1,180 @@
+@import url("https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700;800;900&family=Tajawal:wght@400;500;700;800&family=Cairo:wght@400;600;700;900&family=Almarai:wght@400;700;800&display=swap");
+
+/* ===== إعدادات الخطوط ===== */
+html[data-font="rubik"] { font-family: 'Rubik', sans-serif !important; }
+html[data-font="tajawal"] { font-family: 'Tajawal', sans-serif !important; }
+html[data-font="cairo"] { font-family: 'Cairo', sans-serif !important; }
+html[data-font="almarai"] { font-family: 'Almarai', sans-serif !important; }
+
+/* ===== لوحات الألوان ===== */
+/* 1. النيون الوردي (الافتراضي) */
+:root, html[data-palette="neon"] {
+  --c-dark-bg: #120817;
+  --c-card-bg: #24132F;
+  --c-primary: #E22974;
+  --c-secondary: #4A7CFF;
+  --c-text: #F8F9FA;
+  --c-text-soft: #B4A5C3;
+  --glass-bg: rgba(36, 19, 47, 0.6);
+  --glass-border: rgba(226, 41, 116, 0.3);
+  --glow: 0 0 25px rgba(226, 41, 116, 0.5);
+}
+
+/* 2. البنفسجي الملكي */
+html[data-palette="purple"] {
+  --c-dark-bg: #320E3B;
+  --c-card-bg: #4C2A85;
+  --c-primary: #6B7FD7;
+  --c-secondary: #BCEDF6;
+  --c-text: #F8F9FA;
+  --c-text-soft: #BCEDF6;
+  --glass-bg: rgba(50, 14, 59, 0.6);
+  --glass-border: rgba(107, 127, 215, 0.3);
+  --glow: 0 0 25px rgba(107, 127, 215, 0.5);
+}
+
+/* 3. الفينتاج الصناعي */
+html[data-palette="vintage"] {
+  --c-dark-bg: #191102;
+  --c-card-bg: #510D0A;
+  --c-primary: #F3B61F;
+  --c-secondary: #A29F15;
+  --c-text: #F8F9FA;
+  --c-text-soft: #BBD8B3;
+  --glass-bg: rgba(81, 13, 10, 0.4);
+  --glass-border: rgba(162, 159, 21, 0.3);
+  --glow: 0 0 25px rgba(243, 182, 31, 0.5);
+}
+
+/* 4. الوضع النهاري */
+html[data-palette="light"] {
+  --c-dark-bg: #F3F4F6;
+  --c-card-bg: #FFFFFF;
+  --c-primary: #4F46E5;
+  --c-secondary: #0EA5E9;
+  --c-text: #1F2937;
+  --c-text-soft: #6B7280;
+  --glass-bg: rgba(255, 255, 255, 0.8);
+  --glass-border: rgba(79, 70, 229, 0.2);
+  --glow: 0 0 20px rgba(79, 70, 229, 0.2);
+}
+
+/* ===== المتغيرات الأساسية ===== */
+:root {
+  --page-bg: var(--c-dark-bg);
+  --ink: var(--c-text);
+  --ink-soft: var(--c-text-soft);
+  --lav-bg: var(--glass-bg);
+  --lav-card: var(--c-card-bg);
+  --lav-line: var(--glass-border);
+  --lav-top: var(--c-card-bg);
+  --lav-strong: var(--c-primary);
+  --on-strong: #FFFFFF;
+  --blur-amt: blur(20px);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+body {
+  background-color: var(--c-dark-bg);
+  background-image: 
+    radial-gradient(circle at 15% 10%, rgba(226, 41, 116, 0.1) 0%, transparent 40%),
+    radial-gradient(circle at 85% 80%, rgba(74, 124, 255, 0.1) 0%, transparent 40%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: inherit;
+  transition: background 0.4s ease, color 0.4s ease;
+}
+
+h1, h2, h3, h4, h5, h6 { font-weight: 800 !important; }
+
+/* الشريط العلوي */
+.site-header {
+  background: var(--glass-bg) !important;
+  backdrop-filter: var(--blur-amt);
+  -webkit-backdrop-filter: var(--blur-amt);
+  border-bottom: 1px solid var(--glass-border) !important;
+}
+
+.brand .logo {
+  background: linear-gradient(135deg, var(--c-primary), var(--c-secondary)) !important;
+  box-shadow: var(--glow);
+  color: #fff !important;
+}
+
+.nav-links a:hover, .nav-links a.active {
+  color: var(--c-primary) !important;
+  background: var(--glass-bg) !important;
+}
+
+/* الأزرار والمدخلات */
+.btn, .admin-btn, .quiz-opt, .option, input, textarea, select {
+  background: var(--glass-bg) !important;
+  border: 1px solid var(--glass-border) !important;
+  color: var(--ink) !important;
+  border-radius: 12px !important;
+}
+.btn.primary, .admin-btn.primary {
+  background: linear-gradient(135deg, var(--c-primary), var(--c-secondary)) !important;
+  color: #fff !important;
+  border: none !important;
+  box-shadow: var(--glow);
+}
+
+/* البطاقات الداخلية */
+.hero, .dcard, .page, .quiz, .card, .guide-section, .device-quiz, .faults, .engineer, .admin-form, .admin-row, .scenario-card, .stat-card, .bar-chart {
+  background: var(--glass-bg) !important;
+  backdrop-filter: var(--blur-amt);
+  border: 1px solid var(--glass-border) !important;
+  border-radius: 28px !important;
+  box-shadow: var(--shadow) !important;
+}
+
+/* ===== إعدادات المستخدم (Modal) ===== */
+.settings-btn {
+  background: transparent;
+  border: none;
+  color: var(--ink);
+  font-size: 20px;
+  cursor: pointer;
+  margin-right: 15px;
+  transition: transform 0.3s ease;
+}
+.settings-btn:hover { transform: rotate(90deg); }
+
+.settings-modal {
+  position: fixed;
+  top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.7);
+  backdrop-filter: blur(5px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.settings-modal.show { opacity: 1; pointer-events: auto; }
+
+.settings-content {
+  background: var(--c-card-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  padding: 30px;
+  width: 90%;
+  max-width: 400px;
+  box-shadow: var(--glow);
+  color: var(--ink);
+}
+.settings-content h2 { margin-bottom: 20px; color: var(--c-primary); }
+.setting-group { margin-bottom: 15px; }
+.setting-group label { display: block; margin-bottom: 8px; font-weight: 700; font-size: 14px; }
+.setting-group select {
+  width: 100%;
+  padding: 10px;
+  background: rgba(0,0,0,0.2) !important;
+  border: 1px solid var(--glass-border) !important;
+  color: var(--ink) !important;
+  font-family: inherit;
+  font-size: 15px;
+}

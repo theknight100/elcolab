@@ -64,7 +64,7 @@ function syncThemeBtn(btn){
 
 function initPage(){
   const page = document.body.dataset.page;
-  if(page === 'home') initHome();
+  if(page === 'home') { /* تم استبداله بـ showcase.js */ }
   else if(page === 'device') initDevice();
   else if(page === 'safety') initSafety();
   else if(page === 'guide') initGuide();
@@ -218,7 +218,7 @@ function initDevice(){
 }
 
 function renderDeviceImage(info, d){
-  if(info.image){
+  if(info.image && (info.image.startsWith('data:') || info.image.startsWith('img/') || info.image.startsWith('http'))){
     return '<img class="device-img" src="' + escapeHTML(info.image) + '" alt="' + escapeHTML(d.name) + '" onerror="this.replaceWith(makePlaceholder(\'' + escapeHTML(d.icon||'🔧') + '\',\'' + escapeHTML(d.name) + '\'))">';
   }
   return makePlaceholder(d.icon||'🔧', d.name);
