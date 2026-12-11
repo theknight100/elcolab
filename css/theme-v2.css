@@ -178,3 +178,21 @@ h1, h2, h3, h4, h5, h6 { font-weight: 800 !important; }
   font-family: inherit;
   font-size: 15px;
 }
+
+/* ===== إضافات خاصة بالجوال ===== */
+@media (max-width: 768px) {
+  body { font-size: 14px; } /* تصغير الخط الأساسي قليلاً */
+  h1, .hero h1 { font-size: 22px !important; }
+  h2 { font-size: 18px !important; }
+  
+  /* تحسين الشريط العلوي */
+  .site-header { padding: 8px 12px; flex-wrap: wrap; }
+  .brand b { font-size: 12px; }
+  .brand small { display: none; } /* إخفاء الوصف الصغير لتوفير المساحة */
+  .nav-links a { font-size: 12px; padding: 6px 10px; }
+  .hsearch input { font-size: 13px; padding: 6px 12px; }
+  
+  /* لوحة الإعدادات */
+  .settings-content { padding: 20px; max-width: 90%; }
+  .settings-content h2 { font-size: 18px; }
+}
