@@ -196,3 +196,54 @@ h1, h2, h3, h4, h5, h6 { font-weight: 800 !important; }
   .settings-content { padding: 20px; max-width: 90%; }
   .settings-content h2 { font-size: 18px; }
 }
+
+/* =========================================
+   شريط التنقل السفلي للجوال (App-style Bottom Nav)
+   ========================================= */
+@media (max-width: 820px) {
+  /* إظهار الأزرار المخفية وإعادة تنسيقها */
+  .nav-links {
+    display: flex !important;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background: rgba(18, 8, 23, 0.85); /* خلفية داكنة شفافة */
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid var(--glass-border);
+    z-index: 1000;
+    padding: 10px 15px calc(10px + env(safe-area-inset-bottom)); /* دعم هواتف iPhone */
+    justify-content: space-around;
+    gap: 8px;
+  }
+
+  .nav-links a {
+    flex: 1;
+    text-align: center;
+    padding: 10px 5px;
+    font-size: 13px;
+    border-radius: 12px;
+    background: transparent !important;
+    border: none !important;
+    color: var(--ink-soft) !important;
+    transition: all 0.3s ease;
+  }
+
+  .nav-links a.active {
+    background: var(--glass-bg) !important;
+    color: var(--c-primary) !important;
+    border: 1px solid var(--glass-border) !important;
+    box-shadow: var(--glow);
+  }
+
+  /* إضافة مساحة أسفل الصفحة حتى لا يغطي الشريط المحتوى */
+  body {
+    padding-bottom: 80px !important;
+  }
+
+  /* إخفاء شريط البحث في الجوال لتوفير المساحة (أو يمكنك إبقاؤه) */
+  .hsearch {
+    display: none !important;
+  }
+}
