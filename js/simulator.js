@@ -76,6 +76,14 @@
         '<button class="info-fab" id="infoFab">📖 معلومات مهمة إضافية</button>' +
       '</div>';
 
+    // Realism DOM enhancements
+    (function(){
+      var sc = app.querySelector('.real-scope');
+      if (!sc) return;
+      sc.insertAdjacentHTML('afterbegin', '<div class="scope-vents"></div><div class="scope-screw tl"></div><div class="scope-screw tr"></div><div class="scope-screw bl"></div><div class="scope-screw br"></div>');
+      sc.insertAdjacentHTML('beforeend', '<div class="scope-feet"><span></span><span></span></div>');
+    })();
+
     function buildKnob(container, cfg){
       var name = cfg.name, steps = cfg.steps, format = cfg.format, initial = cfg.initial, onChange = cfg.onChange;
       var idx = initial;
@@ -158,6 +166,18 @@
       var trigY = H/2 - state.trigger.level * trigPxPerDiv;
       ctx.strokeStyle = 'rgba(242,212,146,0.55)'; ctx.setLineDash([4,4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, trigY); ctx.lineTo(W, trigY); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#f2d492'; ctx.beginPath(); ctx.moveTo(W-8, trigY); ctx.lineTo(W, trigY-5); ctx.lineTo(W, trigY+5); ctx.closePath(); ctx.fill();
+      // Channel marker CH1 (left side)
+      var chMarkerY = H/2 - (state.ch1.position || 0) * pxDivY;
+      ctx.fillStyle = '#00ff88';
+      ctx.beginPath();
+      ctx.moveTo(5, chMarkerY - 7);
+      ctx.lineTo(19, chMarkerY);
+      ctx.lineTo(5, chMarkerY + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = 'bold 12px Courier New';
+      ctx.fillText('1', 24, chMarkerY - 10);
+
       if (state.ch1.coupling !== 'GND'){
         var totalTimeMs = state.horizontal.timeDiv * DIV_X;
         var totalTimeSec = totalTimeMs / 1000;

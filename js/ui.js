@@ -24,6 +24,38 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
     header.appendChild(dropdownWrap);
+    // Theme toggle button (dark/light)
+    var __themeBtn = document.createElement('button');
+    __themeBtn.id = 'themeToggleBtn';
+    __themeBtn.className = 'theme-toggle-btn';
+    __themeBtn.type = 'button';
+    __themeBtn.setAttribute('aria-label', 'تبديل الثيم');
+    header.appendChild(__themeBtn);
+
+    function __getPalette(){ return document.documentElement.getAttribute('data-palette') || localStorage.getItem('ui-palette') || 'neon'; }
+    function __updateThemeBtn(){
+      var b = document.getElementById('themeToggleBtn');
+      if (!b) return;
+      var light = __getPalette() === 'light';
+      b.textContent = light ? '🌙' : '☀️';
+      b.title = light ? 'الوضع الليلي' : 'الوضع النهاري';
+    }
+    function __setPalette(pal){
+      document.documentElement.setAttribute('data-palette', pal);
+      localStorage.setItem('ui-palette', pal);
+      __updateThemeBtn();
+      var sel = document.getElementById('prefPalette');
+      if (sel) sel.value = pal;
+    }
+    __themeBtn.addEventListener('click', function(){
+      var cur = __getPalette();
+      __setPalette(cur === 'light' ? 'neon' : 'light');
+    });
+    __updateThemeBtn();
+    try {
+      new MutationObserver(function(){ __updateThemeBtn(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette'] });
+    } catch(e){}
+
 
     const menuBtn = document.getElementById('menuBtn');
     const dropdownMenu = document.getElementById('dropdownMenu');
