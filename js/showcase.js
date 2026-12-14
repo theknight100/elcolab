@@ -29,7 +29,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       card.innerHTML = `${img}<h3>${d.name}</h3>`;
       
       card.onclick = () => {
-        if (i !== currentIndex) updateIndex(i);
+        if (i !== currentIndex) { updateIndex(i); return; }
+        const id = devices[i].id;
+        if (typeof window.openDevice === 'function') window.openDevice(id);
+        else location.href = 'device.html?id=' + encodeURIComponent(id);
       };
 
       stage.appendChild(card);
@@ -91,6 +94,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     renderFlashcards(devices[currentIndex]);
+    const __btn = document.getElementById("testDeviceBtn"); if (__btn) __btn.href = "sim.html?id=" + devices[currentIndex].id;
   }
 
   function renderFlashcards(device) {

@@ -1,0 +1,235 @@
+/* ============================================================
+   Device 3D + Hotspots + Info Panel + SPA Transitions
+   ============================================================ */
+
+/* طبقة الأداء */
+html[data-perf="low"] .device-stage { perspective: none; }
+html[data-perf="low"] .device-canvas { transform: none !important; }
+html[data-perf="low"] .hotspot::before { display: none; animation: none; }
+html[data-perf="low"] .device-hint { animation: none; }
+html[data-perf="medium"] .device-stage { perspective: 700px; }
+html[data-perf="medium"] .hotspot::before { animation-duration: 3.5s; }
+
+/* مسرح الجهاز */
+.device-stage {
+  perspective: 1000px;
+  animation: deviceStageArrive 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes deviceStageArrive {
+  0%   { opacity: 0; transform: scale(0.85) translateY(20px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.device-canvas {
+  position: relative;
+  display: inline-block;
+  transform-style: preserve-3d;
+  transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+  will-change: transform;
+  line-height: 0;
+  font-size: 0;
+}
+.device-canvas.tilting { transition: transform 0.05s linear; }
+
+.device-canvas > img.device-img,
+.device-canvas > .device-placeholder {
+  display: block;
+  transform: translateZ(0);
+  transition: transform 0.3s ease;
+}
+
+/* طبقة النقاط */
+.hotspots-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateZ(40px);
+  transform-style: preserve-3d;
+}
+
+.hotspot {
+  position: absolute;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) translateZ(20px);
+  pointer-events: auto;
+  cursor: pointer;
+  display: grid; place-items: center;
+  font-size: 13px; font-family: inherit;
+  background: linear-gradient(135deg, #E22974, #B01856);
+  color: #fff;
+  border: 2px solid rgba(255,255,255,0.95);
+  box-shadow: 0 0 12px rgba(226,41,116,0.7);
+  transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.25s ease;
+  padding: 0; line-height: 1;
+  animation: hotspotPop 0.45s cubic-bezier(0.34,1.56,0.64,1) both;
+}
+.hotspot:nth-child(1){ animation-delay: 0.25s; }
+.hotspot:nth-child(2){ animation-delay: 0.35s; }
+.hotspot:nth-child(3){ animation-delay: 0.45s; }
+.hotspot:nth-child(4){ animation-delay: 0.55s; }
+.hotspot:nth-child(5){ animation-delay: 0.65s; }
+.hotspot:nth-child(6){ animation-delay: 0.75s; }
+
+@keyframes hotspotPop {
+  0%   { transform: translate(-50%,-50%) translateZ(20px) scale(0); opacity: 0; }
+  100% { transform: translate(-50%,-50%) translateZ(20px) scale(1); opacity: 1; }
+}
+
+.hotspot::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 2px solid rgba(226,41,116,0.55);
+  animation: hotspotPulse 2.2s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes hotspotPulse {
+  0%   { transform: scale(0.7); opacity: 0.85; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+.hotspot:hover {
+  transform: translate(-50%,-50%) translateZ(20px) scale(1.25);
+  box-shadow: 0 0 22px rgba(226,41,116,1), 0 0 0 4px rgba(226,41,116,0.25);
+}
+
+/* النص العائم */
+.device-hint {
+  position: sticky;
+  top: 62px;
+  z-index: 30;
+  width: fit-content;
+  margin: 0 auto 12px;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 999px;
+  background: rgba(18,8,23,0.88);
+  border: 1px solid rgba(226,41,116,0.4);
+  color: #F8F9FA;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  animation: hintBob 2.4s ease-in-out infinite;
+}
+@keyframes hintBob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
+
+/* لوحة المعلومات السفلية */
+.info-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(0,0,0,0);
+  pointer-events: none;
+  transition: background 0.3s ease;
+}
+.info-panel.show {
+  background: rgba(0,0,0,0.65);
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.info-sheet {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translate(-50%, 100%);
+  width: min(520px, 96vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: linear-gradient(160deg, rgba(36,19,47,0.98), rgba(18,8,23,0.98));
+  border: 1px solid rgba(226,41,116,0.4);
+  border-bottom: none;
+  border-radius: 28px 28px 0 0;
+  padding: 28px 24px 32px;
+  transition: transform 0.45s cubic-bezier(0.16,1,0.3,1);
+  box-shadow: 0 -20px 60px rgba(0,0,0,0.7);
+  color: #F8F9FA;
+}
+.info-panel.show .info-sheet { transform: translate(-50%, 0); }
+
+.info-close {
+  position: absolute;
+  top: 14px; left: 14px;
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  color: #F8F9FA;
+  font-size: 18px;
+  cursor: pointer;
+  display: grid; place-items: center;
+  font-family: inherit;
+}
+.info-close:hover { background: rgba(226,41,116,0.3); }
+
+.info-icon {
+  width: 64px; height: 64px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(226,41,116,0.25), rgba(74,124,255,0.25));
+  border: 1px solid rgba(226,41,116,0.4);
+  display: grid; place-items: center;
+  font-size: 32px;
+  margin: 20px 0 16px;
+}
+.info-title { font-size: 22px; font-weight: 800; margin: 0 0 10px; color: #F8F9FA; }
+.info-body { font-size: 15px; line-height: 1.8; color: #E2E8F0; margin: 0 0 14px; }
+.info-detail {
+  background: rgba(0,0,0,0.25);
+  border-right: 3px solid #4A7CFF;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: #B4A5C3;
+  margin: 14px 0;
+}
+.info-detail summary { cursor: pointer; font-weight: 700; color: #4A7CFF; padding: 4px 0; list-style: none; }
+.info-detail summary::-webkit-details-marker { display: none; }
+.info-detail summary::after { content: ' ▾'; }
+.info-detail[open] summary::after { content: ' ▴'; }
+.info-warn {
+  background: rgba(245,158,11,0.15);
+  border-right: 3px solid #F59E0B;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #F59E0B;
+  margin-top: 12px;
+}
+
+/* انتقالات SPA */
+.device-view { min-height: 100vh; position: relative; }
+.device-view[hidden] { display: none; }
+.device-view.entering {
+  animation: deviceEnter 0.55s cubic-bezier(0.16,1,0.3,1) both;
+}
+@keyframes deviceEnter {
+  0%   { opacity: 0; transform: scale(0.92); filter: blur(4px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+.rpg-container.exiting {
+  animation: rpgExit 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  pointer-events: none;
+}
+@keyframes rpgExit {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.12); filter: blur(6px); }
+}
+
+html[data-perf="low"] .device-view.entering,
+html[data-perf="low"] .rpg-container.exiting { animation-duration: 0.25s; }
+
+@media (max-width: 768px) {
+  .hotspot { width: 26px; height: 26px; font-size: 12px; }
+  .info-sheet { padding: 24px 18px 28px; }
+  .info-title { font-size: 19px; }
+  .info-body { font-size: 14.5px; }
+  .device-hint { font-size: 12px; padding: 7px 14px; top: 56px; }
+}

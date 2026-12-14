@@ -279,7 +279,7 @@ function renderDeviceForm(){
       video:g('video'), why:g('why'), where:splitLines(g('where')), how:splitLines(g('how')),
       engineer:g('engineer'), safety:g('safety'), specs:splitLines(g('specs')),
       faults:splitLines(g('faults')).map(l=>{ const p=l.split('|'); return {t:(p[0]||'').trim(), s:p.slice(1).join('|').trim()}; }).filter(f=>f.t),
-      variants: variants
+      variants: variants, hotspots: __hotspots
     };
     
     if(!nd.id || !nd.name){ toast('المعرّف والاسم مطلوبان','error'); return; }
