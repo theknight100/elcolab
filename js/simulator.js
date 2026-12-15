@@ -22,6 +22,10 @@
     var POS_STEPS = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
     var TRIG_STEPS = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
 
+    // القيم الأكثر استخداماً في التجارب العملية للمعايرة والقياس
+    var COMMON_VOLTS = [0.1, 0.2, 0.5, 1, 2, 5];
+    var COMMON_TIME = [0.1, 0.2, 0.5, 1, 2];
+
     var GUIDE_DATA = {
       'crt-screen': {
         title: 'شاشة CRT (8×10 DIV)',
@@ -269,6 +273,14 @@
     }
     document.getElementById('eiClose').addEventListener('click', function(){ infoBox.classList.remove('open'); });
 
+    // إغلاق أي منسدلة أو إنفوجرافيك عند النقر بالخارج
+    document.addEventListener('click', function(e){
+      if (!e.target.closest('.value-picker-popup') && !e.target.closest('.knob') && !e.target.closest('.knob-value')){
+        var openPopups = document.querySelectorAll('.value-picker-popup');
+        openPopups.forEach(function(p){ p.remove(); });
+      }
+    });
+
     app.addEventListener('click', function(e){
       var gEl = e.target.closest('[data-guide]');
       if (!gEl) return;
@@ -305,10 +317,63 @@
         if (!silent) cfg.onChange(cfg.steps[idx]);
       }
 
-      knob.addEventListener('click', function(){
+      // إظهار نافذة الاختيار اليدوي المنسدلة (Dropdown / Popup)
+      function showManualPicker(targetEl){
+        var old = document.querySelectorAll('.value-picker-popup');
+        old.forEach(function(p){ p.remove(); });
+
+        var pop = document.createElement('div');
+        pop.className = 'value-picker-popup';
+
+        // تصنيف القيم الأكثر استخداماً في التجارب
+        var commonValues = [];
+        var allValues = [];
+        cfg.steps.forEach(function(val, sIdx){
+          var isCommon = false;
+          if (cfg.name === 'VOLTS/DIV' && COMMON_VOLTS.indexOf(val) !== -1) isCommon = true;
+          if (cfg.name === 'TIME/DIV' && COMMON_TIME.indexOf(val) !== -1) isCommon = true;
+
+          var itemObj = { val: val, sIdx: sIdx, label: cfg.format(val), isCommon: isCommon };
+          if (isCommon) commonValues.push(itemObj);
+          allValues.push(itemObj);
+        });
+
+        var html = '';
+        if (commonValues.length > 0){
+          html += '<div class="vpp-section-title">الأكثر استخداماً (تجارب)</div>';
+          commonValues.forEach(function(item){
+            html += '<div class="vpp-item" data-idx="' + item.sIdx + '">' + item.label + ' <span class="vpp-tag">شائع</span></div>';
+          });
+          html += '<div class="vpp-section-title">كل التدريجات</div>';
+        }
+
+        allValues.forEach(function(item){
+          var activeClass = item.sIdx === idx ? ' active' : '';
+          html += '<div class="vpp-item' + activeClass + '" data-idx="' + item.sIdx + '">' + item.label + '</div>';
+        });
+
+        pop.innerHTML = html;
+        wrap.appendChild(pop);
+
+        pop.querySelectorAll('.vpp-item').forEach(function(item){
+          item.addEventListener('click', function(e){
+            e.stopPropagation();
+            setIdx(parseInt(item.dataset.idx, 10));
+            pop.remove();
+          });
+        });
+      }
+
+      knob.addEventListener('click', function(e){
         if (state.inspectMode){ showGuide(cfg.guideKey || cfg.name); return; }
-        if (knob._dragged) return;
-        setIdx((idx + 1) % cfg.steps.length);
+        e.stopPropagation();
+        showManualPicker(knob);
+      });
+
+      valEl.addEventListener('click', function(e){
+        if (state.inspectMode){ showGuide(cfg.guideKey || cfg.name); return; }
+        e.stopPropagation();
+        showManualPicker(valEl);
       });
 
       var startY = 0, startIdx = 0, dragging = false;
@@ -354,6 +419,7 @@
         btn.className = 'switch-btn' + (state[chKey].coupling === mode ? ' active' : '');
         btn.textContent = mode;
         btn.addEventListener('click', function(){
+          if (state.inspectMode){ showGuide(chKey === 'ch1' ? 'VOLTS/DIV' : 'VOLTS/DIV'); return; }
           state[chKey].coupling = mode;
           bar.querySelectorAll('.switch-btn').forEach(function(b){
             if (['AC','GND','DC'].indexOf(b.textContent) !== -1) b.classList.toggle('active', b.textContent === mode);
@@ -367,6 +433,7 @@
         invBtn.className = 'switch-btn';
         invBtn.textContent = 'CH2 INV';
         invBtn.addEventListener('click', function(){
+          if (state.inspectMode){ showGuide('VOLTS/DIV'); return; }
           state.ch2.invert = !state.ch2.invert;
           invBtn.classList.toggle('active', state.ch2.invert);
           render();
@@ -383,6 +450,7 @@
       btn.className = 'switch-btn' + (state.vertical.mode === m ? ' active' : '');
       btn.textContent = m;
       btn.addEventListener('click', function(){
+        if (state.inspectMode){ showGuide('VOLTS/DIV'); return; }
         state.vertical.mode = m;
         vertModeBar.querySelectorAll('.switch-btn').forEach(function(b){
           if (['CH1','CH2','DUAL','ADD'].indexOf(b.textContent) !== -1) b.classList.toggle('active', b.textContent === m);
@@ -395,6 +463,7 @@
     dualToggle.className = 'switch-btn';
     dualToggle.textContent = 'ALT';
     dualToggle.addEventListener('click', function(){
+      if (state.inspectMode){ showGuide('VOLTS/DIV'); return; }
       state.vertical.dualMode = state.vertical.dualMode === 'ALT' ? 'CHOP' : 'ALT';
       dualToggle.textContent = state.vertical.dualMode;
       dualToggle.classList.toggle('active', state.vertical.dualMode === 'CHOP');
@@ -410,11 +479,17 @@
     var magBtn = document.createElement('button');
     magBtn.className = 'switch-btn';
     magBtn.textContent = '×10 MAG';
-    magBtn.addEventListener('click', function(){ state.horizontal.mag10 = !state.horizontal.mag10; magBtn.classList.toggle('active', state.horizontal.mag10); render(); });
+    magBtn.addEventListener('click', function(){
+      if (state.inspectMode){ showGuide('TIME/DIV'); return; }
+      state.horizontal.mag10 = !state.horizontal.mag10; magBtn.classList.toggle('active', state.horizontal.mag10); render();
+    });
     var xyBtn = document.createElement('button');
     xyBtn.className = 'switch-btn';
     xyBtn.textContent = 'X-Y';
-    xyBtn.addEventListener('click', function(){ state.horizontal.xyMode = !state.horizontal.xyMode; xyBtn.classList.toggle('active', state.horizontal.xyMode); render(); });
+    xyBtn.addEventListener('click', function(){
+      if (state.inspectMode){ showGuide('TIME/DIV'); return; }
+      state.horizontal.xyMode = !state.horizontal.xyMode; xyBtn.classList.toggle('active', state.horizontal.xyMode); render();
+    });
     horizModeBar.appendChild(magBtn);
     horizModeBar.appendChild(xyBtn);
 
@@ -424,7 +499,10 @@
     slopeBtn.className = 'switch-btn active';
     slopeBtn.textContent = 'SLOPE: +';
     slopeBtn.style.marginTop = '12px';
-    slopeBtn.addEventListener('click', function(){ state.trigger.slope = state.trigger.slope === 'rising' ? 'falling' : 'rising'; slopeBtn.textContent = state.trigger.slope === 'rising' ? 'SLOPE: +' : 'SLOPE: -'; render(); });
+    slopeBtn.addEventListener('click', function(){
+      if (state.inspectMode){ showGuide('LEVEL'); return; }
+      state.trigger.slope = state.trigger.slope === 'rising' ? 'falling' : 'rising'; slopeBtn.textContent = state.trigger.slope === 'rising' ? 'SLOPE: +' : 'SLOPE: -'; render();
+    });
     trigKnobs.appendChild(slopeBtn);
 
     var trigModeBar = document.getElementById('trigModeBar');
@@ -432,7 +510,10 @@
       var b = document.createElement('button');
       b.className = 'switch-btn' + (state.trigger.mode === tm ? ' active' : '');
       b.textContent = tm;
-      b.addEventListener('click', function(){ state.trigger.mode = tm; trigModeBar.querySelectorAll('.switch-btn').forEach(function(el){ el.classList.toggle('active', el.textContent === tm); }); render(); });
+      b.addEventListener('click', function(){
+        if (state.inspectMode){ showGuide('LEVEL'); return; }
+        state.trigger.mode = tm; trigModeBar.querySelectorAll('.switch-btn').forEach(function(el){ el.classList.toggle('active', el.textContent === tm); }); render();
+      });
       trigModeBar.appendChild(b);
     });
 
@@ -441,7 +522,10 @@
       var b = document.createElement('button');
       b.className = 'switch-btn' + (state.trigger.source === ts ? ' active' : '');
       b.textContent = ts;
-      b.addEventListener('click', function(){ state.trigger.source = ts; trigSourceBar.querySelectorAll('.switch-btn').forEach(function(el){ el.classList.toggle('active', el.textContent === ts); }); render(); });
+      b.addEventListener('click', function(){
+        if (state.inspectMode){ showGuide('LEVEL'); return; }
+        state.trigger.source = ts; trigSourceBar.querySelectorAll('.switch-btn').forEach(function(el){ el.classList.toggle('active', el.textContent === ts); }); render();
+      });
       trigSourceBar.appendChild(b);
     });
 
@@ -460,6 +544,7 @@
     document.getElementById('g2Amp').addEventListener('input', function(e){ state.gen2.amplitude = parseFloat(e.target.value); document.getElementById('g2AmpVal').textContent = state.gen2.amplitude.toFixed(1) + ' Vpp'; render(); });
 
     document.getElementById('powerBtn').addEventListener('click', function(e){
+      if (state.inspectMode){ showGuide('crt-screen'); return; }
       state.power = !state.power;
       e.currentTarget.classList.toggle('off', !state.power);
       render();
