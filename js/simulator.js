@@ -739,6 +739,410 @@
     app.innerHTML = '<div class="sim-header"><h1>🧪 مختبر المولتيميتر</h1><p>قريباً — قياسات حقيقية مع مقابض تفاعلية</p></div><div class="sim-device-picker"><a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a><a href="sim.html?id=multimeter" class="active">🔎 مولتيميتر</a><a href="sim.html?id=psu">🔋 مصدر قدرة</a></div><div class="sim-layout"><div class="real-scope" style="padding:50px 24px;text-align:center"><h3 style="color:#f2d492;font-size:18px;margin-bottom:8px">🚧 قيد التطوير</h3><p style="color:#b8b08d;font-size:14px">وحدة المولتيميتر قيد الإعداد.</p></div></div>';
   }
   function initPsu(){
-    app.innerHTML = '<div class="sim-header"><h1>🧪 مختبر مصدر القدرة</h1><p>قريباً — جهد وتيار وشاشة LED وحمل افتراضي</p></div><div class="sim-device-picker"><a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a><a href="sim.html?id=multimeter">🔎 مولتيميتر</a><a href="sim.html?id=psu" class="active">🔋 مصدر قدرة</a></div><div class="sim-layout"><div class="real-scope" style="padding:50px 24px;text-align:center"><h3 style="color:#f2d492;font-size:18px;margin-bottom:8px">🚧 قيد التطوير</h3><p style="color:#b8b08d;font-size:14px">وحدة مصدر القدرة قيد الإعداد.</p></div></div>';
+  // ===== TP-1305EC (رقمي) — placeholder =====
+  if (DEVICE_ID === 'tp1305ec'){
+    app.innerHTML =
+      '<div class="sim-header">' +
+        '<h1>🧪 مختبر مصدر القدرة — Ahl Al Kawther TP-1305EC</h1>' +
+        '<p>وحدة المصدر الرقمي (شاشة LED) قيد التطوير</p>' +
+      '</div>' +
+      '<div class="sim-device-picker">' +
+        '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a>' +
+        '<a href="sim.html?id=multimeter">🔎 مولتيميتر</a>' +
+        '<a href="sim.html?id=psu" class="active">🔋 مصدر قدرة</a>' +
+      '</div>' +
+      '<div class="sim-layout">' +
+        '<div class="real-psu" style="padding:50px 24px;text-align:center">' +
+          '<h3 style="color:#f2d492;font-size:18px;margin-bottom:8px">🚧 قيد التطوير</h3>' +
+          '<p style="color:#b8b08d;font-size:14px">وحدة المصدر الرقمي TP-1305EC قيد الإعداد.</p>' +
+        '</div>' +
+      '</div>';
+    return;
   }
+
+  // ===== APR-3005 (تناظري) — التنفيذ الكامل =====
+
+  var V_STEPS = [];
+  for (var v = 0; v <= 30; v += 0.5) V_STEPS.push(Math.round(v * 10) / 10);
+  var I_STEPS = [];
+  for (var i = 0; i <= 5; i += 0.1) I_STEPS.push(Math.round(i * 10) / 10);
+
+  var GUIDE_DATA = {
+    'v-meter': {
+      title: 'الفولتميتر التناظري (V)',
+      tag: 'مراقبة الجهد',
+      benefit: 'يعرض جهد الخرج اللحظي عبر مؤشر متحرك، فيمنحك إحساساً فورياً باتجاه التغير.',
+      tip: 'اقرأ القيمة عند استقرار الإبرة — التذبذب يعني عدم استقرار الحمل.'
+    },
+    'a-meter': {
+      title: 'الأمبيرميتر التناظري (A)',
+      tag: 'مراقبة التيار',
+      benefit: 'يعرض التيار المسحوب من الحمل. مؤشر حيوي لكشف القصر والتحميل الزائد.',
+      tip: 'راقب الإبرة عند توصيل أي حمل جديد — قفزة مفاجئة تعني قصراً.'
+    },
+    'voltage-knob': {
+      title: 'مقبض ضبط الجهد (VOLTAGE)',
+      tag: 'التحكم في الخرج',
+      benefit: 'يضبط جهد الخرج من 0 إلى 30 فولت. اضبطه قبل توصيل الحمل.',
+      tip: 'لا ترفع الجهد فجأة على دائرة حساسة — ابدأ منخفضاً ثم ارفع تدريجياً.'
+    },
+    'current-knob': {
+      title: 'مقبض حد التيار (CURRENT)',
+      tag: 'الحماية',
+      benefit: 'يحدد الحد الأقصى للتيار (0-5A). عند تجاوزه يدخل الجهاز في وضع CC وينخفض الجهد تلقائياً.',
+      tip: 'اضبطه على 1.5× التيار المتوقع للحمل — يحميك من القصر دون أن يقطع التشغيل العادي.'
+    },
+    'output-plus': {
+      title: 'طرف الخرج الموجب (+)',
+      tag: 'الخرج',
+      benefit: 'الطرف الموجب لجهد الخرج. يُوصل بحمل الدائرة.',
+      tip: 'التزم بالقطبية — عكسها قد يحرق الدوائر الحساسة.'
+    },
+    'output-minus': {
+      title: 'طرف الخرج السالب (−)',
+      tag: 'الخرج',
+      benefit: 'الطرف السالب (المرجعي) لجهد الخرج.',
+      tip: 'عادةً يُربط بالأرضي المشترك للدائرة.'
+    },
+    'output-gnd': {
+      title: 'طرف الأرضي (GND)',
+      tag: 'الخرج',
+      benefit: 'أرضي الجهاز — يُربط بأرضي الدائرة عند الحاجة لمرجع مشترك.',
+      tip: 'لا تستخدمه كطرف خرج رئيسي — هو مرجعي فقط.'
+    },
+    'power': {
+      title: 'مفتاح التشغيل (POWER)',
+      tag: 'التشغيل',
+      benefit: 'يشغّل/يفصل الخرج الرئيسي. عند الفصل تنطفئ الإبرتان وتعودان للصفر.',
+      tip: 'أطفئه قبل أي تعديل على التوصيلات.'
+    },
+    'load-board': {
+      title: 'لوحة الحمل',
+      tag: 'اختبار',
+      benefit: 'اختر مقاومة الحمل لترى كيف يتصرف المصدر تحت أحمال مختلفة.',
+      tip: 'جرّب القصر مع حد تيار منخفض لترى وضع CC عملياً.'
+    }
+  };
+
+  var state = {
+    power: false,
+    vSet: 12,
+    iSet: 2,
+    load: null,   // null = مفتوح · رقم = مقاومة بالأوم · 0 = قصر
+    inspectMode: false
+  };
+
+  function fmtV(v){ return v.toFixed(2) + ' V'; }
+  function fmtI(a){ return a.toFixed(3) + ' A'; }
+  function loadLabel(r){
+    if (r === null) return 'مفتوح (∞)';
+    if (r === 0) return 'قصر (0 Ω)';
+    return r + ' Ω';
+  }
+
+  function buildMeterSVG(opts){
+    var maxV = opts.maxValue, majorStep = opts.majorStep, minorPerMajor = opts.minorPerMajor || 5;
+    var cx = 60, cy = 55, R_outer = 40, R_inner_major = 33, R_inner_minor = 37, R_label = 26;
+    var svg = '<svg viewBox="0 0 120 70" class="psu-meter-svg" preserveAspectRatio="xMidYMid meet">';
+    svg += '<rect x="0" y="0" width="120" height="70" rx="4" fill="#f5f0e0"/>';
+    svg += '<path d="M 20 55 A 40 40 0 0 1 100 55" fill="none" stroke="#2a1f12" stroke-width="2.5"/>';
+    var majorCount = Math.round(maxV / majorStep);
+    var totalTicks = majorCount * minorPerMajor;
+    for (var i = 0; i <= totalTicks; i++){
+      var isMajor = i % minorPerMajor === 0;
+      var frac = i / totalTicks;
+      var deg = -90 + frac * 180;
+      var rad = deg * Math.PI / 180;
+      var sin = Math.sin(rad), cos = Math.cos(rad);
+      var outerX = cx + R_outer * sin, outerY = cy - R_outer * cos;
+      var innerR = isMajor ? R_inner_major : R_inner_minor;
+      var innerX = cx + innerR * sin, innerY = cy - innerR * cos;
+      svg += '<line x1="' + innerX.toFixed(1) + '" y1="' + innerY.toFixed(1) +
+             '" x2="' + outerX.toFixed(1) + '" y2="' + outerY.toFixed(1) +
+             '" stroke="#2a1f12" stroke-width="' + (isMajor ? 1.6 : 0.7) + '"/>';
+      if (isMajor){
+        var lblVal = frac * maxV;
+        var lblX = cx + R_label * sin, lblY = cy - R_label * cos;
+        var txt = opts.formatLabel ? opts.formatLabel(lblVal) : Math.round(lblVal).toString();
+        svg += '<text x="' + lblX.toFixed(1) + '" y="' + lblY.toFixed(1) +
+               '" font-size="5.5" font-weight="700" fill="#2a1f12" text-anchor="middle" dominant-baseline="middle">' +
+               txt + '</text>';
+      }
+    }
+    svg += '<line class="psu-needle" x1="60" y1="55" x2="60" y2="20" stroke="#c00" stroke-width="2.2" stroke-linecap="round" transform="rotate(-90 60 55)"/>';
+    svg += '<circle cx="60" cy="55" r="5" fill="#1a1208"/>';
+    svg += '<circle cx="60" cy="55" r="2" fill="#999"/>';
+    svg += '</svg>';
+    return svg;
+  }
+
+  app.innerHTML =
+    '<div class="sim-header">' +
+      '<h1>🧪 مختبر مصدر القدرة — LWDQGS APR-3005</h1>' +
+      '<p>تناظري · 0–30 فولت · 0–5 أمبير · لوحة حمل قابلة للتوصيل</p>' +
+    '</div>' +
+    '<div class="sim-device-picker">' +
+      '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a>' +
+      '<a href="sim.html?id=multimeter">🔎 مولتيميتر</a>' +
+      '<a href="sim.html?id=psu" class="active">🔋 مصدر قدرة</a>' +
+    '</div>' +
+    '<div class="sim-ux-bar">' +
+      '<div class="sim-ux-group">' +
+        '<button class="ux-pill-btn" id="psuInspectBtn">🔍 وضع شرح العناصر</button>' +
+        '<button class="ux-pill-btn" id="psuResetBtn">↺ ضبط افتراضي</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="sim-layout">' +
+      '<div class="real-psu" id="realPsu">' +
+        '<div class="psu-top-bar">' +
+          '<div class="psu-brand">LWDQGS</div>' +
+          '<div class="psu-model">APR-3005 · DC POWER SUPPLY · 0-30V · 0-5A</div>' +
+        '</div>' +
+        '<div class="psu-face">' +
+          '<div class="psu-meters">' +
+            '<div class="psu-meter" data-guide="v-meter">' +
+              '<div class="psu-meter-title">VOLTS</div>' +
+              buildMeterSVG({ maxValue: 30, majorStep: 5, minorPerMajor: 5 }) +
+              '<div class="psu-meter-unit">V</div>' +
+              '<div class="psu-meter-readout" id="vReadout">0.00 V</div>' +
+            '</div>' +
+            '<div class="psu-meter" data-guide="a-meter">' +
+              '<div class="psu-meter-title">AMPS</div>' +
+              buildMeterSVG({ maxValue: 5, majorStep: 1, minorPerMajor: 5 }) +
+              '<div class="psu-meter-unit">A</div>' +
+              '<div class="psu-meter-readout" id="aReadout">0.000 A</div>' +
+            '</div>' +
+            '<div class="psu-mode-panel">' +
+              '<div class="psu-mode-led" id="cvLed">CV</div>' +
+              '<div class="psu-mode-led" id="ccLed">CC</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="psu-controls">' +
+            '<div class="psu-knob-wrap" data-guide="voltage-knob" id="vKnobWrap"></div>' +
+            '<div class="psu-knob-wrap" data-guide="current-knob" id="iKnobWrap"></div>' +
+          '</div>' +
+          '<div class="psu-output-row">' +
+            '<div class="psu-output-title">OUTPUT</div>' +
+            '<div class="psu-terminals">' +
+              '<div class="psu-terminal red" data-guide="output-plus"><span>+</span></div>' +
+              '<div class="psu-terminal black" data-guide="output-minus"><span>−</span></div>' +
+              '<div class="psu-terminal green" data-guide="output-gnd"><span>GND</span></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="psu-bottom">' +
+          '<button class="psu-power-btn" id="psuPowerBtn" data-guide="power"><span>⏻ POWER</span></button>' +
+          '<span class="psu-power-led" id="psuPowerLed"></span>' +
+          '<div class="psu-serial">SER: APR-3005-2024</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="psu-load-board" data-guide="load-board">' +
+        '<div class="plb-title">🔌 لوحة الحمل — اختر حملاً</div>' +
+        '<div class="plb-grid">' +
+          '<button class="plb-item active" data-load="null">مفتوح (∞)</button>' +
+          '<button class="plb-item" data-load="100">100 Ω</button>' +
+          '<button class="plb-item" data-load="47">47 Ω</button>' +
+          '<button class="plb-item" data-load="22">22 Ω</button>' +
+          '<button class="plb-item" data-load="10">10 Ω</button>' +
+          '<button class="plb-item" data-load="5">5 Ω</button>' +
+          '<button class="plb-item" data-load="0">قصر (0 Ω)</button>' +
+        '</div>' +
+        '<div class="plb-info">' +
+          '<span>الحمل الحالي: <b id="plbCurrentLoad">مفتوح (∞)</b></span>' +
+          '<span>التيار المتوقع: <b id="plbExpectedI">—</b></span>' +
+        '</div>' +
+        '<div class="psu-message" id="psuMessage"></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="element-infographic" id="psuInfoBox" role="dialog" aria-live="polite">' +
+      '<div class="ei-top">' +
+        '<div><span class="ei-title" id="psuEiTitle"></span> <span class="ei-badge" id="psuEiBadge"></span></div>' +
+        '<button class="ei-close" id="psuEiClose" aria-label="إغلاق">✕</button>' +
+      '</div>' +
+      '<div class="ei-points">' +
+        '<div class="ei-box"><b>المزايا والوظيفة</b><span id="psuEiBenefit"></span></div>' +
+        '<div class="ei-box"><b>نصيحة عملية</b><span id="psuEiTip"></span></div>' +
+      '</div>' +
+    '</div>';
+
+  var infoBox = document.getElementById('psuInfoBox');
+  function showGuide(key){
+    var d = GUIDE_DATA[key];
+    if (!d) return;
+    document.getElementById('psuEiTitle').textContent = d.title;
+    document.getElementById('psuEiBadge').textContent = d.tag;
+    document.getElementById('psuEiBenefit').textContent = d.benefit;
+    document.getElementById('psuEiTip').textContent = d.tip || 'اضبطه وراقب أثره على القراءات.';
+    infoBox.classList.add('open');
+  }
+  document.getElementById('psuEiClose').addEventListener('click', function(){ infoBox.classList.remove('open'); });
+
+  app.addEventListener('click', function(e){
+    var gEl = e.target.closest('[data-guide]');
+    if (!gEl) return;
+    if (state.inspectMode){
+      showGuide(gEl.dataset.guide);
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+
+  function buildKnob(container, cfg){
+    var idx = cfg.initial;
+    var wrap = document.createElement('div');
+    wrap.className = 'psu-knob-wrap';
+    wrap.innerHTML =
+      '<div class="psu-knob">' +
+        '<div class="psu-knob-pointer"></div>' +
+        '<div class="psu-knob-center"></div>' +
+      '</div>' +
+      '<div class="psu-knob-label">' + cfg.name + '</div>' +
+      '<div class="psu-knob-value"></div>';
+    container.appendChild(wrap);
+    var knob = wrap.querySelector('.psu-knob');
+    var valEl = wrap.querySelector('.psu-knob-value');
+
+    function updateVisual(){
+      var pct = cfg.steps.length > 1 ? idx / (cfg.steps.length - 1) : 0;
+      knob.style.transform = 'rotate(' + (-135 + pct * 270) + 'deg)';
+      valEl.textContent = cfg.format(cfg.steps[idx]);
+    }
+    function setIdx(i){
+      idx = Math.max(0, Math.min(cfg.steps.length - 1, i));
+      updateVisual();
+      cfg.onChange(cfg.steps[idx]);
+    }
+
+    var startY = 0, startIdx = 0, dragging = false, moved = false;
+    knob.addEventListener('pointerdown', function(e){
+      if (state.inspectMode){ showGuide(cfg.guideKey); return; }
+      dragging = true; moved = false; startY = e.clientY; startIdx = idx;
+      knob.setPointerCapture(e.pointerId);
+      knob.classList.add('grabbing');
+      e.preventDefault();
+    });
+    knob.addEventListener('pointermove', function(e){
+      if (!dragging) return;
+      var dy = startY - e.clientY;
+      if (Math.abs(dy) > 4) moved = true;
+      var stepDelta = Math.round(dy / 8);
+      var newIdx = Math.max(0, Math.min(cfg.steps.length - 1, startIdx + stepDelta));
+      if (newIdx !== idx) setIdx(newIdx);
+    });
+    knob.addEventListener('pointerup', function(e){
+      if (state.inspectMode) return;
+      if (dragging && !moved) setIdx(Math.min(cfg.steps.length - 1, idx + 1));
+      dragging = false;
+      knob.classList.remove('grabbing');
+    });
+    knob.addEventListener('pointercancel', function(){
+      dragging = false; knob.classList.remove('grabbing');
+    });
+    valEl.addEventListener('click', function(){
+      if (state.inspectMode) showGuide(cfg.guideKey);
+    });
+    updateVisual();
+    return { setIdx: setIdx };
+  }
+
+  var kV = buildKnob(document.getElementById('vKnobWrap'), {
+    name: 'VOLTAGE', guideKey: 'voltage-knob', steps: V_STEPS, initial: 24,
+    format: fmtV,
+    onChange: function(v){ state.vSet = v; render(); }
+  });
+  var kI = buildKnob(document.getElementById('iKnobWrap'), {
+    name: 'CURRENT', guideKey: 'current-knob', steps: I_STEPS, initial: 20,
+    format: fmtI,
+    onChange: function(v){ state.iSet = v; render(); }
+  });
+
+  document.querySelectorAll('.plb-item').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      if (state.inspectMode){ showGuide('load-board'); return; }
+      var raw = btn.dataset.load;
+      state.load = raw === 'null' ? null : parseFloat(raw);
+      document.querySelectorAll('.plb-item').forEach(function(b){ b.classList.toggle('active', b === btn); });
+      render();
+    });
+  });
+
+  document.getElementById('psuPowerBtn').addEventListener('click', function(){
+    if (state.inspectMode){ showGuide('power'); return; }
+    state.power = !state.power;
+    this.classList.toggle('off', !state.power);
+    document.getElementById('psuPowerLed').classList.toggle('on', state.power);
+    render();
+  });
+
+  var inspectBtn = document.getElementById('psuInspectBtn');
+  inspectBtn.addEventListener('click', function(){
+    state.inspectMode = !state.inspectMode;
+    inspectBtn.classList.toggle('active', state.inspectMode);
+    document.getElementById('realPsu').classList.toggle('inspect-mode', state.inspectMode);
+    if (!state.inspectMode) infoBox.classList.remove('open');
+  });
+
+  document.getElementById('psuResetBtn').addEventListener('click', function(){
+    state.power = false; state.vSet = 12; state.iSet = 2; state.load = null;
+    kV.setIdx(24); kI.setIdx(20);
+    document.getElementById('psuPowerBtn').classList.add('off');
+    document.getElementById('psuPowerLed').classList.remove('on');
+    document.querySelectorAll('.plb-item').forEach(function(b){ b.classList.toggle('active', b.dataset.load === 'null'); });
+    render();
+  });
+
+  var needleV = null, needleA = null;
+
+  function calcOutput(){
+    if (!state.power) return { v: 0, i: 0, mode: 'OFF' };
+    var R = state.load;
+    if (R === null) return { v: state.vSet, i: 0, mode: 'CV' };
+    if (R === 0) return { v: 0, i: state.iSet, mode: 'CC' };
+    var iLoad = state.vSet / R;
+    if (iLoad <= state.iSet) return { v: state.vSet, i: iLoad, mode: 'CV' };
+    return { v: state.iSet * R, i: state.iSet, mode: 'CC' };
+  }
+
+  function render(){
+    var out = calcOutput();
+    if (!needleV) needleV = document.querySelectorAll('.psu-needle')[0];
+    if (!needleA) needleA = document.querySelectorAll('.psu-needle')[1];
+    var vAngle = -90 + (out.v / 30) * 180;
+    var aAngle = -90 + (out.i / 5) * 180;
+    if (needleV) needleV.setAttribute('transform', 'rotate(' + vAngle.toFixed(2) + ' 60 55)');
+    if (needleA) needleA.setAttribute('transform', 'rotate(' + aAngle.toFixed(2) + ' 60 55)');
+
+    document.getElementById('vReadout').textContent = fmtV(out.v);
+    document.getElementById('aReadout').textContent = fmtI(out.i);
+    document.getElementById('cvLed').classList.toggle('active', out.mode === 'CV');
+    document.getElementById('ccLed').classList.toggle('active', out.mode === 'CC');
+
+    document.getElementById('plbCurrentLoad').textContent = loadLabel(state.load);
+    var expectedI;
+    if (state.load === null) expectedI = '0 A';
+    else if (state.load === 0) expectedI = state.iSet.toFixed(2) + ' A (محدود)';
+    else expectedI = Math.min(state.vSet / state.load, state.iSet).toFixed(3) + ' A';
+    document.getElementById('plbExpectedI').textContent = expectedI;
+
+    var msgEl = document.getElementById('psuMessage');
+    msgEl.className = 'psu-message';
+    if (!state.power){
+      msgEl.textContent = 'الخرج مطفأ — اضغط POWER لتشغيل الخرج.';
+    } else if (state.load === 0){
+      msgEl.classList.add('error');
+      msgEl.textContent = '⚠ قصر! الجهاز في وضع CC — التيار محدود عند ' + state.iSet.toFixed(2) + ' A والجهد صفر.';
+    } else if (out.mode === 'CC'){
+      msgEl.classList.add('warn');
+      msgEl.textContent = 'CC — الحمل يطلب أكثر من حد التيار؛ انخفض الجهد تلقائياً إلى ' + out.v.toFixed(2) + ' V.';
+    } else if (state.load === null){
+      msgEl.classList.add('info');
+      msgEl.textContent = 'دائرة مفتوحة — لا تيار. الجهد = ' + state.vSet.toFixed(2) + ' V.';
+    } else {
+      msgEl.classList.add('info');
+      msgEl.textContent = 'CV — تشغيل طبيعي. الحمل ' + state.load + ' Ω يسحب ' + out.i.toFixed(3) + ' A.';
+    }
+  }
+
+  render();
+}
 })();
