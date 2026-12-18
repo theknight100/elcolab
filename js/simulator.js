@@ -99,7 +99,7 @@
       siteSkin: false,
       crt: { intensity: 85, focus: 90, rotation: 0 },
       ch1: { voltsDiv: 2, varGain: 1, position: 0, coupling: 'DC', probeSource: 'gen1' },
-      ch2: { voltsDiv: 2, varGain: 1, position: -1.5, coupling: 'DC', invert: false, probeSource: 'none' },
+      ch2: { voltsDiv: 2, varGain: 1, position: -2, coupling: 'DC', invert: false, probeSource: 'none' },
       vertical: { mode: 'CH1', dualMode: 'ALT' },
       horizontal: { timeDiv: 0.5, position: 0, mag10: false, xyMode: false },
       trigger: { level: 0, slope: 'rising', mode: 'AUTO', source: 'CH1' },
@@ -403,12 +403,12 @@
     var kRot   = buildKnob(crtRow, { name: 'ROTATE', guideKey: 'ROTATION', small: true, steps: [-3, -1.5, 0, 1.5, 3], format: function(v){ return (v > 0 ? '+' : '') + v + '°'; }, initial: 2, onChange: function(v){ state.crt.rotation = v; render(); } });
 
     var ch1Knobs = document.getElementById('ch1Knobs');
-    var kV1 = buildKnob(ch1Knobs, { name: 'VOLTS/DIV', guideKey: 'VOLTS/DIV', steps: VOLTS_STEPS, format: fmtV, initial: 7, onChange: function(v){ state.ch1.voltsDiv = v; render(); } });
+    var kV1 = buildKnob(ch1Knobs, { name: 'VOLTS/DIV', guideKey: 'VOLTS/DIV', steps: VOLTS_STEPS, format: fmtV, initial: 8, onChange: function(v){ state.ch1.voltsDiv = v; render(); } });
     var kVar1 = buildKnob(ch1Knobs, { name: 'VAR', guideKey: 'VAR', small: true, steps: [0.4, 0.6, 0.8, 1.0], format: function(v){ return v === 1 ? 'CAL' : Math.round(v * 100) + '%'; }, initial: 3, onChange: function(v){ state.ch1.varGain = v; render(); } });
     var kP1 = buildKnob(ch1Knobs, { name: 'POSITION', guideKey: 'POSITION', steps: POS_STEPS, format: function(v){ return v === 0 ? '0' : (v > 0 ? '+' : '') + v; }, initial: 4, onChange: function(v){ state.ch1.position = v; render(); } });
 
     var ch2Knobs = document.getElementById('ch2Knobs');
-    var kV2 = buildKnob(ch2Knobs, { name: 'VOLTS/DIV', guideKey: 'VOLTS/DIV', steps: VOLTS_STEPS, format: fmtV, initial: 7, onChange: function(v){ state.ch2.voltsDiv = v; render(); } });
+    var kV2 = buildKnob(ch2Knobs, { name: 'VOLTS/DIV', guideKey: 'VOLTS/DIV', steps: VOLTS_STEPS, format: fmtV, initial: 8, onChange: function(v){ state.ch2.voltsDiv = v; render(); } });
     var kVar2 = buildKnob(ch2Knobs, { name: 'VAR', guideKey: 'VAR', small: true, steps: [0.4, 0.6, 0.8, 1.0], format: function(v){ return v === 1 ? 'CAL' : Math.round(v * 100) + '%'; }, initial: 3, onChange: function(v){ state.ch2.varGain = v; render(); } });
     var kP2 = buildKnob(ch2Knobs, { name: 'POSITION', guideKey: 'POSITION', steps: POS_STEPS, format: function(v){ return v === 0 ? '0' : (v > 0 ? '+' : '') + v; }, initial: 2, onChange: function(v){ state.ch2.position = v; render(); } });
 
@@ -590,13 +590,13 @@
 
     document.getElementById('resetScopeBtn').addEventListener('click', function(){
       state.ch1.voltsDiv = 2; state.ch1.varGain = 1; state.ch1.position = 0; state.ch1.coupling = 'DC'; state.ch1.probeSource = 'gen1';
-      state.ch2.voltsDiv = 2; state.ch2.varGain = 1; state.ch2.position = -1.5; state.ch2.coupling = 'DC'; state.ch2.invert = false; state.ch2.probeSource = 'none';
+      state.ch2.voltsDiv = 2; state.ch2.varGain = 1; state.ch2.position = -2; state.ch2.coupling = 'DC'; state.ch2.invert = false; state.ch2.probeSource = 'none';
       state.vertical.mode = 'CH1'; state.vertical.dualMode = 'ALT';
       state.horizontal.timeDiv = 0.5; state.horizontal.position = 0; state.horizontal.mag10 = false; state.horizontal.xyMode = false;
       state.trigger.level = 0; state.trigger.slope = 'rising'; state.trigger.mode = 'AUTO'; state.trigger.source = 'CH1';
       kInten.setIdx(3, true); kFocus.setIdx(3, true); kRot.setIdx(2, true);
-      kV1.setIdx(7, true); kVar1.setIdx(3, true); kP1.setIdx(4, true);
-      kV2.setIdx(7, true); kVar2.setIdx(3, true); kP2.setIdx(2, true);
+      kV1.setIdx(8, true); kVar1.setIdx(3, true); kP1.setIdx(4, true);
+      kV2.setIdx(8, true); kVar2.setIdx(3, true); kP2.setIdx(2, true);
       kT.setIdx(10, true); kHP.setIdx(4, true); kTr.setIdx(4, true);
       render();
     });
@@ -719,7 +719,7 @@
       document.getElementById('gen2Status').textContent = state.ch2.probeSource === 'gen2' ? 'متصل بـ CH2' : 'غير موصل';
       document.querySelectorAll('.bnc-unit').forEach(function(u){
         var b = u.dataset.bnc;
-        u.classList.toggle('active-probe', (b === 'ch1' && state.ch1.probeSource !== 'none') || (b === 'ch2' && state.ch2.probeSource !== 'none') || b === 'ext');
+        u.classList.toggle('active-probe', (b === 'ch1' && state.ch1.probeSource !== 'none') || (b === 'ch2' && state.ch2.probeSource !== 'none') || (b === 'ext' && state.trigger.source === 'EXT'));
       });
       document.getElementById('rMode').textContent = state.horizontal.xyMode ? 'X-Y' : (state.vertical.mode + ' · ' + state.ch1.coupling);
       document.getElementById('rVert').textContent = 'CH1: ' + fmtV(state.ch1.voltsDiv * state.ch1.varGain) + '/div';
