@@ -127,9 +127,9 @@
         '<p>واجهة خفيفة وسريعة تعمل على كافة الأجهزة مع شرح تفاعلي فوري لكل عنصر</p>' +
       '</div>' +
       '<div class="sim-device-picker">' +
-        '<a href="sim.html?id=oscilloscope" class="' + ((DEVICE_ID==='oscilloscope'||DEVICE_ID==='analog-scope')?'active':'') + '">📈 أوسيلوسكوب (MOS-620)</a>' +
-        '<a href="sim.html?id=multimeter" class="' + ((DEVICE_ID==='multimeter'||DEVICE_ID.indexOf('victor')!==-1)?'active':'') + '">🔎 أفوميتر</a>' +
-        '<a href="sim.html?id=psu" class="' + ((DEVICE_ID==='psu'||DEVICE_ID.indexOf('apr')!==-1||DEVICE_ID.indexOf('tp')!==-1)?'active':'') + '">🔋 باور سبلاي</a>' +
+        '<a href="sim.html?id=analog-scope" class="' + ((DEVICE_ID==='oscilloscope'||DEVICE_ID==='analog-scope')?'active':'') + '">📈 أوسيلوسكوب (MOS-620)</a>' +
+        '<a href="sim.html?id=victor-88a" class="' + ((DEVICE_ID==='multimeter'||DEVICE_ID.indexOf('victor')!==-1)?'active':'') + '">🔎 أفوميتر</a>' +
+        '<a href="sim.html?id=lwdqgs-apr3005" class="' + ((DEVICE_ID==='psu'||DEVICE_ID.indexOf('apr')!==-1||DEVICE_ID.indexOf('tp')!==-1)?'active':'') + '">🔋 باور سبلاي</a>' +
       '</div>' +
 
       '<div class="sim-ux-bar">' +
@@ -146,9 +146,14 @@
 
       '<div class="sim-layout">' +
         '<div class="real-scope" id="realScope">' +
+          '<span class="device-screw tl"></span>' +
+          '<span class="device-screw tr"></span>' +
+          '<span class="device-screw bl"></span>' +
+          '<span class="device-screw br"></span>' +
           '<div class="scope-top-bar">' +
             '<div class="scope-brand">MATRIX</div>' +
             '<div class="scope-model">MOS-620 · 20MHz DUAL-TRACE OSCILLOSCOPE</div>' +
+            '<div class="device-serial scope">SN MOS620-2024-0421</div>' +
           '</div>' +
 
           '<div class="scope-face">' +
@@ -746,9 +751,9 @@
         '<p>وحدة الأفوميتر المكتبي قيد التطوير</p>' +
       '</div>' +
       '<div class="sim-device-picker">' +
-        '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب</a>' +
-        '<a href="sim.html?id=multimeter">🔎 أفوميتر</a>' +
-        '<a href="sim.html?id=psu">🔋 باور سبلاي</a>' +
+        '<a href="sim.html?id=analog-scope">📈 أوسيلوسكوب</a>' +
+        '<a href="sim.html?id=victor-88a">🔎 أفوميتر</a>' +
+        '<a href="sim.html?id=lwdqgs-apr3005">🔋 باور سبلاي</a>' +
       '</div>' +
       '<div class="sim-layout">' +
         '<div class="sim-placeholder">' +
@@ -761,16 +766,16 @@
 
   // ===== VICTOR 88A (محمول) — محاكي كامل =====
   var DIAL_POSITIONS = [
-    {id:'OFF',  label:'OFF',  angle:-135},
-    {id:'VAC',  label:'V~',   angle:-105},
-    {id:'VDC',  label:'V⎓',   angle:-75},
-    {id:'MV',   label:'mV⎓',  angle:-45},
-    {id:'OHM',  label:'Ω',    angle:-15},
-    {id:'CONT', label:'•)))', angle:15},
-    {id:'DIODE',label:'▷|',   angle:45},
-    {id:'MA',   label:'mA⎓',  angle:75},
-    {id:'A',    label:'A⎓',   angle:105},
-    {id:'UA',   label:'µA⎓',  angle:135}
+    {id:'OFF',  label:'OFF',  angle:-135, range:''},
+    {id:'VAC',  label:'V~',   angle:-105, range:'2·20·200·750'},
+    {id:'VDC',  label:'V⎓',   angle:-75,  range:'200m·2·20·200·1000'},
+    {id:'MV',   label:'mV⎓',  angle:-45,  range:'200·2000'},
+    {id:'OHM',  label:'Ω',    angle:-15,  range:'200·2k·20k·200k·2M'},
+    {id:'CONT', label:'•)))', angle:15,   range:'200'},
+    {id:'DIODE',label:'▷|',   angle:45,   range:'2V'},
+    {id:'MA',   label:'mA⎓',  angle:75,   range:'2·20·200'},
+    {id:'A',    label:'A⎓',   angle:105,  range:'2·20'},
+    {id:'UA',   label:'µA⎓',  angle:135,  range:'20·200'}
   ];
 
   var ELEMENTS = [
@@ -817,7 +822,8 @@
   DIAL_POSITIONS.forEach(function(pos){
     var rad = pos.angle * Math.PI / 180, R = 86;
     var x = 110 + R * Math.sin(rad), y = 110 - R * Math.cos(rad);
-    dialLabelsHtml += '<button class="mm-dial-label" data-dial="' + pos.id + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px">' + pos.label + '</button>';
+    var rangeHtml = pos.range ? '<span class="mm-dial-range">' + pos.range + '</span>' : '';
+    dialLabelsHtml += '<button class="mm-dial-label" data-dial="' + pos.id + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px">' + pos.label + rangeHtml + '</button>';
   });
 
   app.innerHTML =
@@ -826,9 +832,9 @@
       '<p>قياسات حقيقية · مقاومة دخل 10MΩ · حماية فيوز · استمرارية</p>' +
     '</div>' +
     '<div class="sim-device-picker">' +
-      '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب</a>' +
-      '<a href="sim.html?id=multimeter" class="active">🔎 أفوميتر</a>' +
-      '<a href="sim.html?id=psu">🔋 باور سبلاي</a>' +
+      '<a href="sim.html?id=analog-scope">📈 أوسيلوسكوب</a>' +
+      '<a href="sim.html?id=victor-88a" class="active">🔎 أفوميتر</a>' +
+      '<a href="sim.html?id=lwdqgs-apr3005">🔋 باور سبلاي</a>' +
     '</div>' +
     '<div class="sim-ux-bar">' +
       '<div class="sim-ux-group">' +
@@ -838,6 +844,10 @@
     '</div>' +
     '<div class="sim-layout">' +
       '<div class="real-mm" id="realMm">' +
+        '<span class="device-screw tl"></span>' +
+        '<span class="device-screw tr"></span>' +
+        '<span class="device-screw bl"></span>' +
+        '<span class="device-screw br"></span>' +
         '<div class="mm-brand-row">' +
           '<span class="mm-brand">VICTOR</span>' +
           '<span class="mm-model">88A · DIGITAL MULTIMETER</span>' +
@@ -871,6 +881,7 @@
           '<div class="mm-jack red"><div class="mm-jack-hole"></div><span>mA</span></div>' +
           '<div class="mm-jack red"><div class="mm-jack-hole"></div><span>10A</span></div>' +
         '</div>' +
+        '<div class="device-serial mm">SN 88A-2024-0784</div>' +
       '</div>' +
       '<div class="mm-board" data-guide="mm-board">' +
         '<div class="mm-board-title">🔌 لوحة الاختبار — عناصر قابلة للنقر</div>' +
@@ -1191,9 +1202,9 @@
         '<p>وحدة المصدر الرقمي (شاشة LED) قيد التطوير</p>' +
       '</div>' +
       '<div class="sim-device-picker">' +
-        '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a>' +
-        '<a href="sim.html?id=multimeter">🔎 أفوميتر</a>' +
-        '<a href="sim.html?id=psu" class="active">🔋 باور سبلاي</a>' +
+        '<a href="sim.html?id=analog-scope">📈 أوسيلوسكوب (MOS-620)</a>' +
+        '<a href="sim.html?id=victor-88a">🔎 أفوميتر</a>' +
+        '<a href="sim.html?id=lwdqgs-apr3005" class="active">🔋 باور سبلاي</a>' +
       '</div>' +
       '<div class="sim-layout">' +
         '<div class="real-psu" style="padding:50px 24px;text-align:center">' +
@@ -1273,6 +1284,10 @@
     vSet: 12,
     iSet: 2,
     load: null,   // null = مفتوح · رقم = مقاومة بالأوم · 0 = قصر
+  ledBurnt: false,
+  ledOver: 0,
+  heat: 0,
+  thermalLock: false,
     inspectMode: false
   };
 
@@ -1281,6 +1296,7 @@
   function loadLabel(r){
     if (r === null) return 'مفتوح (∞)';
     if (r === 0) return 'قصر (0 Ω)';
+    if (r === 'led') return 'LED (1.8V · 330Ω)';
     return r + ' Ω';
   }
 
@@ -1326,18 +1342,23 @@
       '<p>تناظري · 0–30 فولت · 0–5 أمبير · لوحة حمل قابلة للتوصيل</p>' +
     '</div>' +
     '<div class="sim-device-picker">' +
-      '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a>' +
-      '<a href="sim.html?id=multimeter">🔎 أفوميتر</a>' +
-      '<a href="sim.html?id=psu" class="active">🔋 باور سبلاي</a>' +
+      '<a href="sim.html?id=analog-scope">📈 أوسيلوسكوب (MOS-620)</a>' +
+      '<a href="sim.html?id=victor-88a">🔎 أفوميتر</a>' +
+      '<a href="sim.html?id=lwdqgs-apr3005" class="active">🔋 باور سبلاي</a>' +
     '</div>' +
     '<div class="sim-ux-bar">' +
       '<div class="sim-ux-group">' +
         '<button class="ux-pill-btn" id="psuInspectBtn">🔍 وضع شرح العناصر</button>' +
         '<button class="ux-pill-btn" id="psuResetBtn">↺ ضبط افتراضي</button>' +
+        '<button class=\"ux-pill-btn\" id=\"psuRepairBtn\">🔧 استبدال التالف</button>' +
       '</div>' +
     '</div>' +
     '<div class="sim-layout">' +
       '<div class="real-psu" id="realPsu">' +
+        '<span class="device-screw tl"></span>' +
+        '<span class="device-screw tr"></span>' +
+        '<span class="device-screw bl"></span>' +
+        '<span class="device-screw br"></span>' +
         '<div class="psu-top-bar">' +
           '<div class="psu-brand">LWDQGS</div>' +
           '<div class="psu-model">APR-3005 · DC POWER SUPPLY · 0-30V · 0-5A</div>' +
@@ -1390,6 +1411,7 @@
           '<button class="plb-item" data-load="10">10 Ω</button>' +
           '<button class="plb-item" data-load="5">5 Ω</button>' +
           '<button class="plb-item" data-load="0">قصر (0 Ω)</button>' +
+          '<button class=\"plb-item\" data-load="led">💡 LED (يحرق عند > 20mA)</button>' +
         '</div>' +
         '<div class="plb-info">' +
           '<span>الحمل الحالي: <b id="plbCurrentLoad">مفتوح (∞)</b></span>' +
@@ -1440,7 +1462,7 @@
         '<div class="psu-knob-pointer"></div>' +
         '<div class="psu-knob-center"></div>' +
       '</div>' +
-      '<div class="psu-knob-label">' + cfg.name + '</div>' +
+      '<div class="psu-knob-label">' + cfg.name + (cfg.sub ? ' <small class="psu-knob-sub">' + cfg.sub + '</small>' : '') + '</div>' +
       '<div class="psu-knob-value"></div>';
     container.appendChild(wrap);
     var knob = wrap.querySelector('.psu-knob');
@@ -1490,12 +1512,12 @@
   }
 
   var kV = buildKnob(document.getElementById('vKnobWrap'), {
-    name: 'VOLTAGE', guideKey: 'voltage-knob', steps: V_STEPS, initial: 24,
+    name: 'VOLTAGE', sub: 'COARSE', guideKey: 'voltage-knob', steps: V_STEPS, initial: 24,
     format: fmtV,
     onChange: function(v){ state.vSet = v; render(); }
   });
   var kI = buildKnob(document.getElementById('iKnobWrap'), {
-    name: 'CURRENT', guideKey: 'current-knob', steps: I_STEPS, initial: 20,
+    name: 'CURRENT', sub: 'COARSE', guideKey: 'current-knob', steps: I_STEPS, initial: 20,
     format: fmtI,
     onChange: function(v){ state.iSet = v; render(); }
   });
@@ -1504,7 +1526,7 @@
     btn.addEventListener('click', function(){
       if (state.inspectMode){ showGuide('load-board'); return; }
       var raw = btn.dataset.load;
-      state.load = raw === 'null' ? null : parseFloat(raw);
+      state.load = raw === 'null' ? null : (raw === 'led' ? 'led' : parseFloat(raw));
       document.querySelectorAll('.plb-item').forEach(function(b){ b.classList.toggle('active', b === btn); });
       render();
     });
@@ -1527,7 +1549,7 @@
   });
 
   document.getElementById('psuResetBtn').addEventListener('click', function(){
-    state.power = false; state.vSet = 12; state.iSet = 2; state.load = null;
+    state.power = false; state.vSet = 12; state.iSet = 2; state.load = null; state.ledBurnt = false; state.ledOver = 0; state.heat = 0; state.thermalLock = false;
     kV.setIdx(24); kI.setIdx(20);
     document.getElementById('psuPowerBtn').classList.add('off');
     document.getElementById('psuPowerLed').classList.remove('on');
@@ -1538,10 +1560,18 @@
   var needleV = null, needleA = null;
 
   function calcOutput(){
-    if (!state.power) return { v: 0, i: 0, mode: 'OFF' };
+    if (!state.power || state.thermalLock) return { v: 0, i: 0, mode: 'OFF' };
     var R = state.load;
     if (R === null) return { v: state.vSet, i: 0, mode: 'CV' };
     if (R === 0) return { v: 0, i: state.iSet, mode: 'CC' };
+    if (R === 'led'){
+      if (state.ledBurnt) return { v: state.vSet, i: 0, mode: 'CV', led: true, burnt: true };
+      var vf = 1.8, rs = 330;
+      if (state.vSet <= vf) return { v: state.vSet, i: 0, mode: 'CV', led: true };
+      var iNeed = (state.vSet - vf) / rs;
+      if (iNeed <= state.iSet) return { v: state.vSet, i: iNeed, mode: 'CV', led: true };
+      return { v: vf + state.iSet * rs, i: state.iSet, mode: 'CC', led: true };
+    }
     var iLoad = state.vSet / R;
     if (iLoad <= state.iSet) return { v: state.vSet, i: iLoad, mode: 'CV' };
     return { v: state.iSet * R, i: state.iSet, mode: 'CC' };
@@ -1565,28 +1595,64 @@
     var expectedI;
     if (state.load === null) expectedI = '0 A';
     else if (state.load === 0) expectedI = state.iSet.toFixed(2) + ' A (محدود)';
+    else if (state.load === 'led'){
+      var _need = state.vSet > 1.8 ? (state.vSet - 1.8) / 330 : 0;
+      expectedI = state.ledBurnt ? '0 A (محترق)' : Math.min(_need, state.iSet).toFixed(3) + ' A';
+    }
     else expectedI = Math.min(state.vSet / state.load, state.iSet).toFixed(3) + ' A';
     document.getElementById('plbExpectedI').textContent = expectedI;
 
     var msgEl = document.getElementById('psuMessage');
     msgEl.className = 'psu-message';
-    if (!state.power){
+    if (state.thermalLock){
+      msgEl.classList.add('error');
+      msgEl.textContent = '🔥 الحماية الحرارية فصلت الخرج — برد الجهاز ثم اضغط «استبدال التالف» أو «ضبط افتراضي».';
+    } else if (!state.power){
       msgEl.textContent = 'الخرج مطفأ — اضغط POWER لتشغيل الخرج.';
+    } else if (state.load === 'led' && state.ledBurnt){
+      msgEl.classList.add('error');
+      msgEl.textContent = '💡 احترق الـ LED — التيار تجاوز 20mA. اضغط «استبدال التالف» لإعادته.';
     } else if (state.load === 0){
       msgEl.classList.add('error');
       msgEl.textContent = '⚠ قصر! الجهاز في وضع CC — التيار محدود عند ' + state.iSet.toFixed(2) + ' A والجهد صفر.';
     } else if (out.mode === 'CC'){
       msgEl.classList.add('warn');
-      msgEl.textContent = 'CC — الحمل يطلب أكثر من حد التيار؛ انخفض الجهد تلقائياً إلى ' + out.v.toFixed(2) + ' V.';
+      msgEl.textContent = 'CC — الحمل يطلب أكثر من حد التيار؛ انخفض الجهد تلقائياً إلى ' + out.v.toFixed(2) + ' V.' + (state.heat > 6 ? ' 🌡️ حرارة مرتفعة — خفّض التيار.' : '');
     } else if (state.load === null){
       msgEl.classList.add('info');
       msgEl.textContent = 'دائرة مفتوحة — لا تيار. الجهد = ' + state.vSet.toFixed(2) + ' V.';
+    } else if (state.load === 'led'){
+      msgEl.classList.add('info');
+      msgEl.textContent = 'LED — جهد أمامي 1.8V · مقاومة 330Ω · التيار ' + out.i.toFixed(3) + ' A' + (out.i > 0.02 ? ' ⚠️ فوق 20mA — ستحترق قريباً!' : ' (آمن)');
     } else {
       msgEl.classList.add('info');
       msgEl.textContent = 'CV — تشغيل طبيعي. الحمل ' + state.load + ' Ω يسحب ' + out.i.toFixed(3) + ' A.';
     }
   }
 
+  setInterval(function(){
+    if (!state.power || state.inspectMode) return;
+    var out = calcOutput();
+    if (state.load === 'led' && !state.ledBurnt && out.i > 0.02){
+      state.ledOver += 0.25;
+      if (state.ledOver >= 1.5) state.ledBurnt = true;
+    } else if (state.load !== 'led'){ state.ledOver = 0; }
+    if (out.mode === 'CC' && state.iSet >= 4) state.heat += 0.25;
+    else state.heat = Math.max(0, state.heat - 0.15);
+    if (state.heat > 14 && !state.thermalLock){
+      state.thermalLock = true; state.power = false;
+      var pb = document.getElementById('psuPowerBtn');
+      if (pb) pb.classList.add('off');
+      var pl = document.getElementById('psuPowerLed');
+      if (pl) pl.classList.remove('on');
+    }
+    render();
+  }, 250);
+  var repairBtn = document.getElementById('psuRepairBtn');
+  if (repairBtn) repairBtn.addEventListener('click', function(){
+    state.ledBurnt = false; state.ledOver = 0; state.heat = 0; state.thermalLock = false;
+    render();
+  });
   render();
 }
 })();
