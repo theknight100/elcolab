@@ -128,8 +128,8 @@
       '</div>' +
       '<div class="sim-device-picker">' +
         '<a href="sim.html?id=oscilloscope" class="' + ((DEVICE_ID==='oscilloscope'||DEVICE_ID==='analog-scope')?'active':'') + '">📈 أوسيلوسكوب (MOS-620)</a>' +
-        '<a href="sim.html?id=multimeter" class="' + ((DEVICE_ID==='multimeter'||DEVICE_ID.indexOf('victor')!==-1)?'active':'') + '">🔎 مولتيميتر</a>' +
-        '<a href="sim.html?id=psu" class="' + ((DEVICE_ID==='psu'||DEVICE_ID.indexOf('apr')!==-1||DEVICE_ID.indexOf('tp')!==-1)?'active':'') + '">🔋 مصدر قدرة</a>' +
+        '<a href="sim.html?id=multimeter" class="' + ((DEVICE_ID==='multimeter'||DEVICE_ID.indexOf('victor')!==-1)?'active':'') + '">🔎 أفوميتر</a>' +
+        '<a href="sim.html?id=psu" class="' + ((DEVICE_ID==='psu'||DEVICE_ID.indexOf('apr')!==-1||DEVICE_ID.indexOf('tp')!==-1)?'active':'') + '">🔋 باور سبلاي</a>' +
       '</div>' +
 
       '<div class="sim-ux-bar">' +
@@ -736,20 +736,20 @@
   }
 
   function initMultimeter(){
-    app.innerHTML = '<div class="sim-header"><h1>🧪 مختبر المولتيميتر</h1><p>قريباً — قياسات حقيقية مع مقابض تفاعلية</p></div><div class="sim-device-picker"><a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a><a href="sim.html?id=multimeter" class="active">🔎 مولتيميتر</a><a href="sim.html?id=psu">🔋 مصدر قدرة</a></div><div class="sim-layout"><div class="real-scope" style="padding:50px 24px;text-align:center"><h3 style="color:#f2d492;font-size:18px;margin-bottom:8px">🚧 قيد التطوير</h3><p style="color:#b8b08d;font-size:14px">وحدة المولتيميتر قيد الإعداد.</p></div></div>';
+    app.innerHTML = '<div class="sim-header"><h1>🧪 مختبر الأفوميتر</h1><p>قريباً — قياسات حقيقية مع مقابض تفاعلية</p></div><div class="sim-device-picker"><a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a><a href="sim.html?id=multimeter" class="active">🔎 أفوميتر</a><a href="sim.html?id=psu">🔋 باور سبلاي</a></div><div class="sim-layout"><div class="real-scope" style="padding:50px 24px;text-align:center"><h3 style="color:#f2d492;font-size:18px;margin-bottom:8px">🚧 قيد التطوير</h3><p style="color:#b8b08d;font-size:14px">وحدة المولتيميتر قيد الإعداد.</p></div></div>';
   }
   function initPsu(){
   // ===== TP-1305EC (رقمي) — placeholder =====
   if (DEVICE_ID === 'tp1305ec'){
     app.innerHTML =
       '<div class="sim-header">' +
-        '<h1>🧪 مختبر مصدر القدرة — Ahl Al Kawther TP-1305EC</h1>' +
+        '<h1>🧪 مختبر الباور سبلاي — Ahl Al Kawther TP-1305EC</h1>' +
         '<p>وحدة المصدر الرقمي (شاشة LED) قيد التطوير</p>' +
       '</div>' +
       '<div class="sim-device-picker">' +
         '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a>' +
-        '<a href="sim.html?id=multimeter">🔎 مولتيميتر</a>' +
-        '<a href="sim.html?id=psu" class="active">🔋 مصدر قدرة</a>' +
+        '<a href="sim.html?id=multimeter">🔎 أفوميتر</a>' +
+        '<a href="sim.html?id=psu" class="active">🔋 باور سبلاي</a>' +
       '</div>' +
       '<div class="sim-layout">' +
         '<div class="real-psu" style="padding:50px 24px;text-align:center">' +
@@ -878,13 +878,13 @@
 
   app.innerHTML =
     '<div class="sim-header">' +
-      '<h1>🧪 مختبر مصدر القدرة — LWDQGS APR-3005</h1>' +
+      '<h1>🧪 مختبر الباور سبلاي — LWDQGS APR-3005</h1>' +
       '<p>تناظري · 0–30 فولت · 0–5 أمبير · لوحة حمل قابلة للتوصيل</p>' +
     '</div>' +
     '<div class="sim-device-picker">' +
       '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a>' +
-      '<a href="sim.html?id=multimeter">🔎 مولتيميتر</a>' +
-      '<a href="sim.html?id=psu" class="active">🔋 مصدر قدرة</a>' +
+      '<a href="sim.html?id=multimeter">🔎 أفوميتر</a>' +
+      '<a href="sim.html?id=psu" class="active">🔋 باور سبلاي</a>' +
     '</div>' +
     '<div class="sim-ux-bar">' +
       '<div class="sim-ux-group">' +
