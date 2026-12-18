@@ -1,0 +1,21 @@
+{
+  "id": "/elcolab/",
+  "name": "مختبر الإلكترونيك الافتراضي",
+  "short_name": "مختبر الإلكترونيك",
+  "lang": "ar",
+  "dir": "rtl",
+  "description": "دليل الأجهزة التفاعلي — 5 أجهزة مختبرية حقيقية بمحاكيات فيزيائية.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#120817",
+  "theme_color": "#120817",
+  "categories": ["education", "utilities"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

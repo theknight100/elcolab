@@ -9,6 +9,9 @@
 <link rel="stylesheet" href="css/showcase.css?v=2">
 <link rel="stylesheet" href="css/device-3d.css">
 <link rel="stylesheet" href="css/simulator.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#120817">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>
 <body data-page="home">
 
@@ -35,7 +38,13 @@
   </section>
 
   <!-- منطقة المعلومات (Flashcards) -->
-  <a class="test-device-btn" id="testDeviceBtn" href="sim.html?id=oscilloscope"><span class="tdb-icon">🧪</span><span class="tdb-text"><span class="tdb-main">اختبر الجهاز</span><span class="tdb-sub">المختبر الافتراضي التفاعلي</span></span></a>
+  <a class="test-device-btn" id="testDeviceBtn" href="sim.html?id=analog-scope">
+  <span class="tdb-icon">🧪</span>
+  <span class="tdb-text">
+    <span class="tdb-main">تعرف على الجهاز بالمختبر</span>
+    <span class="tdb-sub" id="tdbDeviceName">المختبر الافتراضي التفاعلي</span>
+  </span>
+</a>
   <section class="flashcard-section" id="flashcardSection">
     <!-- يتم توليد المحتوى هنا بواسطة JS -->
   </section>
@@ -49,5 +58,6 @@
 <script src="js/perf.js"></script>
 <script src="js/device-3d.js"></script>
 <script src="js/spa.js"></script>
+<script src="js/pwa.js"></script>
 </body>
 </html>
