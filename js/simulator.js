@@ -736,8 +736,452 @@
   }
 
   function initMultimeter(){
-    app.innerHTML = '<div class="sim-header"><h1>🧪 مختبر الأفوميتر</h1><p>قريباً — قياسات حقيقية مع مقابض تفاعلية</p></div><div class="sim-device-picker"><a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب (MOS-620)</a><a href="sim.html?id=multimeter" class="active">🔎 أفوميتر</a><a href="sim.html?id=psu">🔋 باور سبلاي</a></div><div class="sim-layout"><div class="real-scope" style="padding:50px 24px;text-align:center"><h3 style="color:#f2d492;font-size:18px;margin-bottom:8px">🚧 قيد التطوير</h3><p style="color:#b8b08d;font-size:14px">وحدة المولتيميتر قيد الإعداد.</p></div></div>';
+  'use strict';
+
+  // ===== VC8045-II (مكتبي) — placeholder داكن =====
+  if (DEVICE_ID === 'victor-vc8045ii'){
+    app.innerHTML =
+      '<div class="sim-header">' +
+        '<h1>🧪 مختبر الأفوميتر المكتبي — VICTOR VC8045-II</h1>' +
+        '<p>وحدة الأفوميتر المكتبي قيد التطوير</p>' +
+      '</div>' +
+      '<div class="sim-device-picker">' +
+        '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب</a>' +
+        '<a href="sim.html?id=multimeter">🔎 أفوميتر</a>' +
+        '<a href="sim.html?id=psu">🔋 باور سبلاي</a>' +
+      '</div>' +
+      '<div class="sim-layout">' +
+        '<div class="sim-placeholder">' +
+          '<h3>🚧 قيد التطوير</h3>' +
+          '<p>وحدة الأفوميتر المكتبي VICTOR VC8045-II قيد الإعداد.</p>' +
+        '</div>' +
+      '</div>';
+    return;
   }
+
+  // ===== VICTOR 88A (محمول) — محاكي كامل =====
+  var DIAL_POSITIONS = [
+    {id:'OFF',  label:'OFF',  angle:-135},
+    {id:'VAC',  label:'V~',   angle:-105},
+    {id:'VDC',  label:'V⎓',   angle:-75},
+    {id:'MV',   label:'mV⎓',  angle:-45},
+    {id:'OHM',  label:'Ω',    angle:-15},
+    {id:'CONT', label:'•)))', angle:15},
+    {id:'DIODE',label:'▷|',   angle:45},
+    {id:'MA',   label:'mA⎓',  angle:75},
+    {id:'A',    label:'A⎓',   angle:105},
+    {id:'UA',   label:'µA⎓',  angle:135}
+  ];
+
+  var ELEMENTS = [
+    {id:'bat9',   label:'بطارية 9V',         icon:'🔋', type:'dc-source', v:9,    rint:0.5},
+    {id:'src10',  label:'مصدر 10V DC',        icon:'⚡', type:'dc-source', v:10,   rint:0.1},
+    {id:'src220', label:'مصدر 220V~',         icon:'🏭', type:'ac-source', v:220,  freq:50},
+    {id:'r220',   label:'مقاومة 220Ω',        icon:'🟫', type:'resistor',  r:220},
+    {id:'cap100', label:'مكثف 100µF',         icon:'⚪', type:'capacitor', c:100e-6},
+    {id:'led',    label:'LED أحمر',           icon:'🔴', type:'diode',     vf:1.8},
+    {id:'diode',  label:'دايود 1N4007',       icon:'▶️', type:'diode',     vf:0.65},
+    {id:'wire',   label:'سلك (قصر)',          icon:'➰', type:'wire',      r:0.02},
+    {id:'open',   label:'دائرة مفتوحة',       icon:'✂️', type:'open'},
+    {id:'load',   label:'حمل تيار (9V/220Ω)', icon:'💡', type:'current-load', i:0.0409, vDrop:9}
+  ];
+
+  var GUIDE_DATA = {
+    'mm-screen': { title:'شاشة LCD', tag:'العرض', benefit:'تعرض القيمة المقاسة مع الوحدة وحالة الجهاز (AUTO/HOLD/MAX/MIN/REL).', tip:'إذا ظهرت OL فالمدى أصغر من القيمة — ارفع المدى أو غيّر الوظيفة.' },
+    'mm-dial': { title:'المقبض الدوّار', tag:'اختيار الوظيفة', benefit:'يحدد نوع القياس: جهد، تيار، مقاومة، استمرارية، دايود.', tip:'لا تقِس جهداً على وضع الأمبير أو المقاومة — قد ينفجر الفيوز.' },
+    'mm-jacks': { title:'مداخل المجسّات', tag:'التوصيل', benefit:'COM للمجس الأسود، VΩ للأحمر (جهد/مقاومة)، mA/10A للتيار.', tip:'تأكد من موضع المجس الأحمر قبل كل قياس.' },
+    'mm-hold': { title:'زر HOLD', tag:'تثبيت القراءة', benefit:'يثبّت القراءة الحالية على الشاشة.', tip:'مفيد لالتقاط قراءات متغيرة.' },
+    'mm-maxmin': { title:'زر MAX/MIN', tag:'تسجيل', benefit:'يسجل أعلى وأدنى قراءة.', tip:'اضغط مرة للبدء، ومرة للتبديل.' },
+    'mm-rel': { title:'زر REL', tag:'الصفر النسبي', benefit:'يطرح القراءة الحالية كصفر مرجعي.', tip:'مفيد لقياس فرق الجهد أو المقاومة.' },
+    'mm-board': { title:'لوحة الاختبار', tag:'العناصر', benefit:'اختر عنصراً، ضع المجسّين على طرفيه A و B، واقرأ النتيجة.', tip:'ابدأ بالبطارية ثم المقاومة ثم المكثف.' },
+    'mm-probes': { title:'المجسّات', tag:'التوصيل', benefit:'اختر المجس الأحمر ثم انقر على طرف A، ثم يتغير تلقائياً للأسود.', tip:'عكس المجسّين يعطي إشارة سالبة في الجهد.' }
+  };
+
+  var state = {
+    power: true, dial: 'VDC', hold: false, holdValue: null,
+    rel: false, relOffset: 0,
+    maxMin: { active: false, min: Infinity, max: -Infinity },
+    redProbe: { el: null, term: null }, blackProbe: { el: null, term: null },
+    activeProbe: 'red', fuseBlown: false,
+    capStart: null, capKey: null, inspectMode: false,
+    lastReading: { text: '---', unit: '' }
+  };
+
+  function fmtR(r){
+    if (r >= 1e6) return (r/1e6).toFixed(2) + ' MΩ';
+    if (r >= 1e3) return (r/1e3).toFixed(2) + ' kΩ';
+    return r.toFixed(2) + ' Ω';
+  }
+
+  var dialLabelsHtml = '';
+  DIAL_POSITIONS.forEach(function(pos){
+    var rad = pos.angle * Math.PI / 180, R = 86;
+    var x = 110 + R * Math.sin(rad), y = 110 - R * Math.cos(rad);
+    dialLabelsHtml += '<button class="mm-dial-label" data-dial="' + pos.id + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px">' + pos.label + '</button>';
+  });
+
+  app.innerHTML =
+    '<div class="sim-header">' +
+      '<h1>🧪 مختبر الأفوميتر المحمول — VICTOR 88A</h1>' +
+      '<p>قياسات حقيقية · مقاومة دخل 10MΩ · حماية فيوز · استمرارية</p>' +
+    '</div>' +
+    '<div class="sim-device-picker">' +
+      '<a href="sim.html?id=oscilloscope">📈 أوسيلوسكوب</a>' +
+      '<a href="sim.html?id=multimeter" class="active">🔎 أفوميتر</a>' +
+      '<a href="sim.html?id=psu">🔋 باور سبلاي</a>' +
+    '</div>' +
+    '<div class="sim-ux-bar">' +
+      '<div class="sim-ux-group">' +
+        '<button class="ux-pill-btn" id="mmInspectBtn">🔍 وضع شرح العناصر</button>' +
+        '<button class="ux-pill-btn" id="mmResetBtn">↺ ضبط افتراضي</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="sim-layout">' +
+      '<div class="real-mm" id="realMm">' +
+        '<div class="mm-brand-row">' +
+          '<span class="mm-brand">VICTOR</span>' +
+          '<span class="mm-model">88A · DIGITAL MULTIMETER</span>' +
+        '</div>' +
+        '<div class="mm-screen-wrap" data-guide="mm-screen">' +
+          '<div class="mm-screen">' +
+            '<div class="mm-indicators">' +
+              '<span id="mmIndAuto">AUTO</span>' +
+              '<span id="mmIndHold">HOLD</span>' +
+              '<span id="mmIndMax">MAX</span>' +
+              '<span id="mmIndMin">MIN</span>' +
+              '<span id="mmIndRel">REL</span>' +
+              '<span id="mmIndBeep">🔊</span>' +
+            '</div>' +
+            '<div class="mm-digits" id="mmDigits">---</div>' +
+            '<div class="mm-unit" id="mmUnit"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="mm-buttons">' +
+          '<button class="mm-btn" id="mmHoldBtn" data-guide="mm-hold">HOLD</button>' +
+          '<button class="mm-btn" id="mmMaxMinBtn" data-guide="mm-maxmin">MAX/MIN</button>' +
+          '<button class="mm-btn" id="mmRelBtn" data-guide="mm-rel">REL</button>' +
+        '</div>' +
+        '<div class="mm-dial-wrap" data-guide="mm-dial">' +
+          dialLabelsHtml +
+          '<div class="mm-dial-knob" id="mmDialKnob"><div class="mm-dial-pointer"></div></div>' +
+        '</div>' +
+        '<div class="mm-jacks" data-guide="mm-jacks">' +
+          '<div class="mm-jack black"><div class="mm-jack-hole"></div><span>COM</span></div>' +
+          '<div class="mm-jack red"><div class="mm-jack-hole"></div><span>VΩ</span></div>' +
+          '<div class="mm-jack red"><div class="mm-jack-hole"></div><span>mA</span></div>' +
+          '<div class="mm-jack red"><div class="mm-jack-hole"></div><span>10A</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mm-board" data-guide="mm-board">' +
+        '<div class="mm-board-title">🔌 لوحة الاختبار — عناصر قابلة للنقر</div>' +
+        '<div class="mm-probes-bar" data-guide="mm-probes">' +
+          '<button class="mm-probe-btn red active" id="redProbeBtn">🔴 المجس الأحمر</button>' +
+          '<button class="mm-probe-btn black" id="blackProbeBtn">⚫ المجس الأسود</button>' +
+        '</div>' +
+        '<div class="mm-elements" id="mmElements"></div>' +
+        '<div class="mm-message" id="mmMessage">اختر وظيفة، ثم ضع المجسّين على عنصر.</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="element-infographic" id="mmInfoBox" role="dialog" aria-live="polite">' +
+      '<div class="ei-top">' +
+        '<div><span class="ei-title" id="mmEiTitle"></span> <span class="ei-badge" id="mmEiBadge"></span></div>' +
+        '<button class="ei-close" id="mmEiClose" aria-label="إغلاق">✕</button>' +
+      '</div>' +
+      '<div class="ei-points">' +
+        '<div class="ei-box"><b>المزايا والوظيفة</b><span id="mmEiBenefit"></span></div>' +
+        '<div class="ei-box"><b>نصيحة عملية</b><span id="mmEiTip"></span></div>' +
+      '</div>' +
+    '</div>';
+
+  var infoBox = document.getElementById('mmInfoBox');
+  function showGuide(key){
+    var d = GUIDE_DATA[key]; if (!d) return;
+    document.getElementById('mmEiTitle').textContent = d.title;
+    document.getElementById('mmEiBadge').textContent = d.tag;
+    document.getElementById('mmEiBenefit').textContent = d.benefit;
+    document.getElementById('mmEiTip').textContent = d.tip;
+    infoBox.classList.add('open');
+  }
+  document.getElementById('mmEiClose').addEventListener('click', function(){ infoBox.classList.remove('open'); });
+
+  app.addEventListener('click', function(e){
+    var gEl = e.target.closest('[data-guide]');
+    if (!gEl || !state.inspectMode) return;
+    showGuide(gEl.dataset.guide);
+    e.stopPropagation(); e.preventDefault();
+  }, true);
+
+  var elContainer = document.getElementById('mmElements');
+  ELEMENTS.forEach(function(el){
+    var card = document.createElement('div');
+    card.className = 'mm-element';
+    card.dataset.el = el.id;
+    card.innerHTML =
+      '<div class="mm-el-icon">' + el.icon + '</div>' +
+      '<div class="mm-el-label">' + el.label + '</div>' +
+      '<div class="mm-el-pads">' +
+        '<button class="mm-pad" data-el="' + el.id + '" data-term="A">A</button>' +
+        '<button class="mm-pad" data-el="' + el.id + '" data-term="B">B</button>' +
+      '</div>';
+    elContainer.appendChild(card);
+  });
+
+  function resetCapTimer(){ state.capStart = null; state.capKey = null; }
+
+  function setDial(id){
+    state.dial = id;
+    var pos = DIAL_POSITIONS.find(function(p){ return p.id === id; });
+    if (pos) document.getElementById('mmDialKnob').style.transform = 'rotate(' + pos.angle + 'deg)';
+    document.querySelectorAll('.mm-dial-label').forEach(function(b){
+      b.classList.toggle('active', b.dataset.dial === id);
+    });
+    resetCapTimer();
+    render();
+  }
+
+  document.querySelectorAll('.mm-dial-label').forEach(function(btn){
+    btn.addEventListener('click', function(e){
+      if (state.inspectMode){ showGuide('mm-dial'); return; }
+      e.stopPropagation();
+      setDial(btn.dataset.dial);
+    });
+  });
+
+  function setActiveProbe(which){
+    state.activeProbe = which;
+    document.getElementById('redProbeBtn').classList.toggle('active', which === 'red');
+    document.getElementById('blackProbeBtn').classList.toggle('active', which === 'black');
+  }
+  document.getElementById('redProbeBtn').addEventListener('click', function(){
+    if (state.inspectMode){ showGuide('mm-probes'); return; }
+    setActiveProbe('red');
+  });
+  document.getElementById('blackProbeBtn').addEventListener('click', function(){
+    if (state.inspectMode){ showGuide('mm-probes'); return; }
+    setActiveProbe('black');
+  });
+
+  document.querySelectorAll('.mm-pad').forEach(function(pad){
+    pad.addEventListener('click', function(e){
+      if (state.inspectMode){ showGuide('mm-board'); return; }
+      e.stopPropagation();
+      var elId = pad.dataset.el, term = pad.dataset.term;
+      if (state.activeProbe === 'red'){
+        state.redProbe = { el: elId, term: term };
+        setActiveProbe('black');
+      } else {
+        state.blackProbe = { el: elId, term: term };
+        setActiveProbe('red');
+      }
+      resetCapTimer();
+      render();
+    });
+  });
+
+  document.getElementById('mmHoldBtn').addEventListener('click', function(){
+    if (state.inspectMode){ showGuide('mm-hold'); return; }
+    state.hold = !state.hold;
+    state.holdValue = state.hold ? Object.assign({}, state.lastReading) : null;
+    this.classList.toggle('active', state.hold);
+    render();
+  });
+  document.getElementById('mmMaxMinBtn').addEventListener('click', function(){
+    if (state.inspectMode){ showGuide('mm-maxmin'); return; }
+    if (!state.maxMin.active) state.maxMin = { active: true, min: Infinity, max: -Infinity };
+    else state.maxMin.active = false;
+    this.classList.toggle('active', state.maxMin.active);
+    render();
+  });
+  document.getElementById('mmRelBtn').addEventListener('click', function(){
+    if (state.inspectMode){ showGuide('mm-rel'); return; }
+    state.rel = !state.rel;
+    state.relOffset = (state.rel && state.lastReading.value !== undefined && !isNaN(state.lastReading.value)) ? state.lastReading.value : 0;
+    this.classList.toggle('active', state.rel);
+    render();
+  });
+
+  var inspectBtn = document.getElementById('mmInspectBtn');
+  inspectBtn.addEventListener('click', function(){
+    state.inspectMode = !state.inspectMode;
+    inspectBtn.classList.toggle('active', state.inspectMode);
+    document.getElementById('realMm').classList.toggle('inspect-mode', state.inspectMode);
+    if (!state.inspectMode) infoBox.classList.remove('open');
+  });
+
+  document.getElementById('mmResetBtn').addEventListener('click', function(){
+    state.hold = false; state.holdValue = null;
+    state.rel = false; state.relOffset = 0;
+    state.maxMin = { active: false, min: Infinity, max: -Infinity };
+    state.redProbe = { el: null, term: null }; state.blackProbe = { el: null, term: null };
+    state.activeProbe = 'red'; state.fuseBlown = false;
+    state.capStart = null; state.capKey = null;
+    document.getElementById('mmHoldBtn').classList.remove('active');
+    document.getElementById('mmMaxMinBtn').classList.remove('active');
+    document.getElementById('mmRelBtn').classList.remove('active');
+    setActiveProbe('red');
+    setDial('VDC');
+  });
+
+  function computeReading(){
+    if (state.fuseBlown) return { value: NaN, unit: '', text: 'FUSE', error: 'fuse' };
+    if (!state.power) return { value: NaN, unit: '', text: '---', message: 'الجهاز مطفأ' };
+    if (state.dial === 'OFF') return { value: NaN, unit: '', text: '---', message: 'اختر وظيفة من المقبض' };
+    var rp = state.redProbe, bp = state.blackProbe;
+    if (!rp.el || !bp.el) return { value: NaN, unit: '', text: '---', message: 'ضع المجسّين على طرفَي عنصر' };
+    if (rp.el !== bp.el) return { value: NaN, unit: '', text: '---', message: 'المجسّان على عنصرين مختلفين' };
+    var el = ELEMENTS.find(function(e){ return e.id === rp.el; });
+    if (!el) return { value: NaN, unit: '', text: '---' };
+    var sign = (rp.term === 'A') ? 1 : -1;
+
+    if ((state.dial === 'OHM' || state.dial === 'CONT' || state.dial === 'DIODE') &&
+        (el.type === 'dc-source' || el.type === 'ac-source') && el.v >= 5){
+      state.fuseBlown = true;
+      return { value: NaN, unit: 'Ω', text: 'OL', message: '💥 انفجر الفيوز! قِس المقاومة على دائرة مفصولة عن القدرة.', error: 'fuse-blow' };
+    }
+    if ((state.dial === 'MA' || state.dial === 'A' || state.dial === 'UA') &&
+        (el.type === 'dc-source' || el.type === 'ac-source') && el.v >= 5){
+      state.fuseBlown = true;
+      return { value: NaN, unit: '', text: 'OL', message: '💥 قصر — انفجر الفيوز!', error: 'fuse-blow' };
+    }
+
+    if (state.dial === 'VDC' || state.dial === 'MV'){
+      var mult = (state.dial === 'MV') ? 1000 : 1;
+      var unit = (state.dial === 'MV') ? 'mV' : 'V';
+      if (el.type === 'dc-source'){
+        var v = el.v * 10e6 / (10e6 + (el.rint || 0));
+        return { value: sign * v * mult, unit: unit, text: (sign * v * mult).toFixed(state.dial === 'MV' ? 1 : 2) };
+      }
+      if (el.type === 'ac-source') return { value: 0, unit: unit, text: '0.00' };
+      if (el.type === 'current-load') return { value: sign * el.vDrop * mult, unit: unit, text: (sign * el.vDrop * mult).toFixed(2) };
+      return { value: 0, unit: unit, text: '0.00' };
+    }
+
+    if (state.dial === 'VAC'){
+      if (el.type === 'ac-source') return { value: el.v, unit: 'V~', text: el.v.toFixed(1) };
+      return { value: 0, unit: 'V~', text: '0.00' };
+    }
+
+    if (state.dial === 'OHM'){
+      if (el.type === 'resistor') return { value: el.r, unit: 'Ω', text: fmtR(el.r) };
+      if (el.type === 'wire') return { value: el.r, unit: 'Ω', text: fmtR(el.r) };
+      if (el.type === 'open') return { value: NaN, unit: 'Ω', text: 'OL' };
+      if (el.type === 'current-load') return { value: 220, unit: 'Ω', text: fmtR(220) };
+      if (el.type === 'diode'){
+        if (sign === 1) return { value: 400, unit: 'Ω', text: '400 Ω' };
+        return { value: NaN, unit: 'Ω', text: 'OL' };
+      }
+      if (el.type === 'capacitor'){
+        if (state.capKey !== el.id){ state.capKey = el.id; state.capStart = Date.now(); }
+        var elapsed = (Date.now() - state.capStart) / 1000;
+        var r = 100 * Math.pow(100, elapsed);
+        if (r > 10e6) return { value: NaN, unit: 'Ω', text: 'OL' };
+        return { value: r, unit: 'Ω', text: fmtR(r) };
+      }
+      return { value: NaN, unit: 'Ω', text: 'OL' };
+    }
+
+    if (state.dial === 'CONT'){
+      if (el.type === 'wire') return { value: el.r, unit: 'Ω', text: fmtR(el.r), beep: true };
+      if (el.type === 'resistor' && el.r < 50) return { value: el.r, unit: 'Ω', text: fmtR(el.r), beep: true };
+      if (el.type === 'resistor') return { value: el.r, unit: 'Ω', text: fmtR(el.r), beep: false };
+      if (el.type === 'open') return { value: NaN, unit: 'Ω', text: 'OL', beep: false };
+      if (el.type === 'diode' && sign === 1) return { value: el.vf * 100, unit: 'Ω', text: '—', beep: true };
+      if (el.type === 'capacitor'){
+        if (state.capKey !== el.id){ state.capKey = el.id; state.capStart = Date.now(); }
+        var e2 = (Date.now() - state.capStart) / 1000;
+        var r2 = 100 * Math.pow(100, e2);
+        if (r2 > 10e6) return { value: NaN, unit: 'Ω', text: 'OL', beep: false };
+        return { value: r2, unit: 'Ω', text: fmtR(r2), beep: r2 < 50 };
+      }
+      return { value: NaN, unit: 'Ω', text: 'OL', beep: false };
+    }
+
+    if (state.dial === 'DIODE'){
+      if (el.type === 'diode' || el.type === 'led'){
+        if (sign === 1) return { value: el.vf, unit: 'V', text: el.vf.toFixed(2), beep: true };
+        return { value: NaN, unit: 'V', text: 'OL' };
+      }
+      if (el.type === 'wire') return { value: 0.02, unit: 'V', text: '0.00', beep: true };
+      return { value: NaN, unit: 'V', text: 'OL' };
+    }
+
+    if (state.dial === 'MA' || state.dial === 'A' || state.dial === 'UA'){
+      if (el.type === 'current-load'){
+        var i = el.i;
+        if (state.dial === 'MA') return { value: i * 1000, unit: 'mA', text: (i * 1000).toFixed(2) };
+        if (state.dial === 'A') return { value: i, unit: 'A', text: i.toFixed(3) };
+        return { value: i * 1e6, unit: 'µA', text: (i * 1e6).toFixed(0) };
+      }
+      return { value: 0, unit: state.dial === 'MA' ? 'mA' : (state.dial === 'A' ? 'A' : 'µA'), text: '0.00' };
+    }
+
+    return { value: NaN, unit: '', text: '---' };
+  }
+
+  function render(){
+    var r = computeReading();
+
+    if (state.rel && r.value !== undefined && !isNaN(r.value)){
+      r = Object.assign({}, r, { value: r.value - state.relOffset, text: (r.value - state.relOffset).toFixed(2) });
+    }
+
+    if (state.maxMin.active && r.value !== undefined && !isNaN(r.value)){
+      if (r.value < state.maxMin.min) state.maxMin.min = r.value;
+      if (r.value > state.maxMin.max) state.maxMin.max = r.value;
+    }
+
+    state.lastReading = r;
+    var display = (state.hold && state.holdValue) ? state.holdValue : r;
+
+    document.getElementById('mmDigits').textContent = display.text || '---';
+    document.getElementById('mmUnit').textContent = display.unit || '';
+
+    document.getElementById('mmIndAuto').classList.toggle('on', !['OHM','CONT'].includes(state.dial));
+    document.getElementById('mmIndHold').classList.toggle('on', state.hold);
+    document.getElementById('mmIndMax').classList.toggle('on', state.maxMin.active);
+    document.getElementById('mmIndMin').classList.toggle('on', state.maxMin.active);
+    document.getElementById('mmIndRel').classList.toggle('on', state.rel);
+    document.getElementById('mmIndBeep').classList.toggle('on', !!display.beep);
+
+    var msgEl = document.getElementById('mmMessage');
+    msgEl.className = 'mm-message';
+    if (r.error === 'fuse-blow'){ msgEl.classList.add('error'); msgEl.textContent = r.message; }
+    else if (r.error === 'fuse'){ msgEl.classList.add('error'); msgEl.textContent = '💥 الفيوز محترق — اضغط «ضبط افتراضي» لإعادة ضبط الجهاز.'; }
+    else if (r.message){ msgEl.classList.add('info'); msgEl.textContent = r.message; }
+    else {
+      msgEl.classList.add('info');
+      var elName = '';
+      if (state.redProbe.el === state.blackProbe.el && state.redProbe.el){
+        var el = ELEMENTS.find(function(e){ return e.id === state.redProbe.el; });
+        if (el) elName = el.label;
+      }
+      var txt = 'القراءة: ' + (display.text || '---') + ' ' + (display.unit || '') + (elName ? ' — ' + elName : '');
+      if (state.maxMin.active && !isNaN(state.maxMin.min) && !isNaN(state.maxMin.max)){
+        txt += ' | MAX: ' + state.maxMin.max.toFixed(2) + ' · MIN: ' + state.maxMin.min.toFixed(2);
+      }
+      msgEl.textContent = txt;
+    }
+
+    document.querySelectorAll('.mm-pad').forEach(function(pad){
+      var isRed = state.redProbe.el === pad.dataset.el && state.redProbe.term === pad.dataset.term;
+      var isBlack = state.blackProbe.el === pad.dataset.el && state.blackProbe.term === pad.dataset.term;
+      pad.classList.toggle('red-attached', isRed);
+      pad.classList.toggle('black-attached', isBlack);
+    });
+
+    document.querySelectorAll('.mm-element').forEach(function(card){
+      var elId = card.dataset.el;
+      card.classList.toggle('connected', state.redProbe.el === elId && state.blackProbe.el === elId);
+    });
+  }
+
+  setInterval(function(){
+    if (state.capKey && (state.dial === 'OHM' || state.dial === 'CONT')) render();
+  }, 250);
+
+  setDial('VDC');
+  render();
+}
   function initPsu(){
   // ===== TP-1305EC (رقمي) — placeholder =====
   if (DEVICE_ID === 'tp1305ec'){
