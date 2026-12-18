@@ -827,3 +827,45 @@ body[data-page="sim"] #simApp {
 .sim-placeholder h3 { color: #f2d492; font-size: 18px; margin-bottom: 8px; }
 .sim-placeholder p { color: #e8e8f0; font-size: 14px; opacity: 0.9; }
 @media (max-width: 768px) { .mm-elements { grid-template-columns: repeat(3, 1fr); } .mm-digits { font-size: 34px; } }
+
+
+/* redesign-v1 */
+.device-screw {
+  position: absolute; width: 12px; height: 12px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #999, #444 55%, #1a1a1a);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,0.25), inset 0 -1px 2px rgba(0,0,0,0.6), 0 1px 2px rgba(0,0,0,0.5);
+  z-index: 5; pointer-events: none;
+}
+.device-screw::after {
+  content: ''; position: absolute; inset: 3px; border-radius: 50%;
+  background: linear-gradient(45deg, transparent 42%, #0a0a0a 42%, #0a0a0a 58%, transparent 58%);
+}
+.device-screw.tl { top: 6px; left: 6px; }
+.device-screw.tr { top: 6px; right: 6px; }
+.device-screw.bl { bottom: 6px; left: 6px; }
+.device-screw.br { bottom: 6px; right: 6px; }
+
+.device-serial {
+  position: absolute; bottom: 6px; right: 10px;
+  font-family: 'Courier New', monospace; font-size: 7px; font-weight: 700;
+  color: rgba(255,255,255,0.28); letter-spacing: 0.6px; pointer-events: none;
+}
+.device-serial.mm { color: rgba(212,165,116,0.45); }
+.device-serial.scope { position: static; text-align: right; margin-top: 2px; color: rgba(90,80,60,0.55); }
+
+.mm-dial-label {
+  min-width: 34px; width: auto; height: auto; padding: 3px 5px;
+  line-height: 1.15; white-space: nowrap;
+}
+.mm-dial-range {
+  display: block; font-size: 5.5px; font-weight: 600;
+  color: rgba(184,168,128,0.75); letter-spacing: 0.2px;
+  margin-top: 1px; text-align: center;
+}
+.mm-dial-label.active .mm-dial-range { color: rgba(10,5,2,0.8); }
+
+.psu-knob-sub {
+  display: inline-block; font-size: 7px; font-weight: 700;
+  color: var(--psu-ink-soft); opacity: 0.75; letter-spacing: 0.8px;
+  margin-left: 4px; vertical-align: middle;
+}
