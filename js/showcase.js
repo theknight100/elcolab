@@ -94,7 +94,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     renderFlashcards(devices[currentIndex]);
-    const __btn = document.getElementById("testDeviceBtn"); if (__btn) __btn.href = "sim.html?id=" + devices[currentIndex].id;
+    const __btn = document.getElementById("testDeviceBtn");
+    if (__btn) {
+      __btn.href = "sim.html?id=" + devices[currentIndex].id;
+      const __nameEl = document.getElementById("tdbDeviceName");
+      if (__nameEl) __nameEl.textContent = devices[currentIndex].name;
+    }
   }
 
   function renderFlashcards(device) {

@@ -187,6 +187,7 @@ function initDevice(){
 
       <nav class="actions noprint">
         ${d.video ? `<a class="btn primary" href="${escapeHTML(d.video)}" target="_blank" rel="noopener">▶️ فيديو توضيحي</a>` : ''}
+        <a class="btn primary" href="sim.html?id=${encodeURIComponent(d.id)}">🧪 جرّب في المختبر</a>
         <button class="btn" onclick="window.print()">🖨️ طباعة البطاقة</button>
         <a class="btn" href="mailto:${escapeHTML(STATE.settings.contactEmail||'')}?subject=عطل في ${encodeURIComponent(d.name)}">🛠️ بلّغ عن عطل</a>
         <a class="btn" href="index.html">🔙 رجوع</a>
