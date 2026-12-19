@@ -449,3 +449,52 @@ function trackEvent(type, data){
 }
 
 bootstrap();
+
+
+/* elite-palettes-hook-v1 */
+(function(){
+  'use strict';
+  var ELITE_PALETTES = [
+    { val: 'royal-slate',     label: '👑 Royal Slate — كحلي ملكي هادئ' },
+    { val: 'emerald-noir',    label: '🌿 Emerald Noir — زمردي داكن' },
+    { val: 'warm-espresso',   label: '☕ Warm Espresso — قهوي نحاسي' },
+    { val: 'porcelain-light', label: '🏛️ Porcelain Light — بورسلين نهاري' }
+  ];
+  function applyElitePalette(val){
+    if (!val) return;
+    document.documentElement.dataset.palette = val;
+    try { localStorage.setItem('ui-palette', val); } catch(e){}
+    if (val === 'porcelain-light'){
+      document.documentElement.dataset.theme = 'light';
+    }
+  }
+  function injectPalettes(){
+    var sel = document.getElementById('prefPalette');
+    if (!sel) return;
+    ELITE_PALETTES.forEach(function(p){
+      if (!sel.querySelector('option[value="' + p.val + '"]')){
+        var opt = document.createElement('option');
+        opt.value = p.val; opt.textContent = p.label;
+        sel.appendChild(opt);
+      }
+    });
+    var saved = null;
+    try { saved = localStorage.getItem('ui-palette'); } catch(e){}
+    if (saved && ELITE_PALETTES.some(function(p){ return p.val === saved; })){
+      applyElitePalette(saved);
+      sel.value = saved;
+    }
+    if (!sel._eliteBound){
+      sel._eliteBound = true;
+      sel.addEventListener('change', function(){
+        applyElitePalette(sel.value);
+      });
+    }
+  }
+  if (document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', injectPalettes);
+  } else {
+    injectPalettes();
+  }
+  window.addEventListener('load', injectPalettes);
+})();

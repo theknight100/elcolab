@@ -40,10 +40,18 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="setting-group">
           <label>لوحة الألوان</label>
           <select id="prefPalette">
-            <option value="neon">النيون الوردي (افتراضي)</option>
-            <option value="purple">البنفسجي الملكي</option>
-            <option value="vintage">الفينتاج الصناعي</option>
-            <option value="light">الوضع النهاري (للفصول المضيئة)</option>
+            <optgroup label="🎨 الكلاسيكية">
+              <option value="neon">النيون الوردي (افتراضي)</option>
+              <option value="purple">البنفسجي الملكي</option>
+              <option value="vintage">الفينتاج الصناعي</option>
+              <option value="light">الوضع النهاري</option>
+            </optgroup>
+            <optgroup label="✨ هادئة وفاخرة">
+              <option value="royal-slate">👑 Royal Slate — كحلي ملكي هادئ</option>
+              <option value="emerald-noir">🌿 Emerald Noir — زمردي داكن فاخر</option>
+              <option value="warm-espresso">☕ Warm Espresso — قهوي نحاسي دافئ</option>
+              <option value="porcelain-light">🏛️ Porcelain Light — بورسلين نهاري مريح</option>
+            </optgroup>
           </select>
         </div>
 
