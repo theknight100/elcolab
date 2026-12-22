@@ -1,0 +1,1048 @@
+(function(){
+  'use strict';
+  var app = document.getElementById('labApp');
+  if (!app) return;
+  var expId = new URLSearchParams(location.search).get('id') || 'half-wave';
+
+  var state = { wires:[], pending:null, f:1000, vp:5, hasCap:false, c:100e-6, rLoad:1000,
+    exp:null, stepIndex:0, xp:0, samples:null, metrics:null, zoom:1,
+    sc: { vdiv: 8, tdiv: 9, pos: 0, trig: 0 } };
+  var VDIV_STEPS = [5e-3, 1e-2, 2e-2, 5e-2, 0.1, 0.2, 0.5, 1, 2, 5];
+  var TDIV_STEPS = [0.5, 0.2, 0.1, 50e-3, 20e-3, 10e-3, 5e-3, 2e-3, 1e-3, 0.5e-3, 0.2e-3, 0.1e-3, 50e-6, 20e-6, 10e-6, 5e-6, 2e-6, 1e-6];
+  function fmtV(v){ return v < 1 ? (v*1000).toFixed(0)+'mV' : v+'V'; }
+  function fmtT(t){ return t >= 1e-3 ? (t*1000).toFixed(t<0.01?2:1)+'ms' : (t*1e6).toFixed(1)+'µs'; }
+  var TERMS = {};
+  function reg(id, x, y, opts){
+    opts = opts || {};
+    TERMS[id] = {
+      id:id, x:x, y:y,
+      kind: opts.kind || 'panel',
+      label: opts.label || id,
+      role: opts.role || 'طرف توصيل',
+      hint: opts.hint || ''
+    };
+  }
+  function loadXP(){ try { state.xp = parseInt(localStorage.getItem('lab-xp')||'0',10)||0; } catch(e){} }
+  function saveXP(){ try { localStorage.setItem('lab-xp', String(state.xp)); } catch(e){} }
+
+  /* ═══════ EXPERIMENTS with rich step explanations ═══════ */
+  var EXPERIMENTS = {
+    'half-wave': {
+      title:'مقوّم نصف موجة', en:'Half-Wave', vdrop:0.7,
+      desc:'دايود واحد يمرّر النصف الموجب فقط. النصف السالب يقطع. الانخفاض 0.7V.',
+      steps: [
+        {
+          from:'FG_OUT', to:'D1_A',
+          desc:'خرج المولّد → أنود الدايود D1',
+          why:'الدايود يمرّر التيار في اتجاه واحد فقط: من الأنود (A) إلى الكاثود (K). لتقويم الإشارة، يجب إدخالها من الأنود.',
+          benefit:'لو وصّلتَ بالمقلوب (من الكاثود)، الدايود سيحجب الإشارة بالكامل — سترى خطاً مستقيماً عند صفر.',
+          formula:'V_A − V_K ≥ 0.7V → الدايود في حالة توصيل'
+        },
+        {
+          from:'D1_K', to:'R1_1',
+          desc:'كاثود D1 → طرف المقاومة R1k',
+          why:'المقاومة R1k هي الحمل. بدونها الدائرة مفتوحة ولا تيار — لا يوجد جهد يُقاس على الخرج.',
+          benefit:'الجهد على الحمل Vout هو ما ستقيسه الأوسيلوسكوب والأفوميتر.',
+          formula:'Vout = V_in − 0.7V (في النصف الموجب)'
+        },
+        {
+          from:'R1_2', to:'GND',
+          desc:'الطرف الآخر للمقاومة → الأرضي GND',
+          why:'كل دائرة تحتاج مسار عودة. الأرضي هو النقطة المرجعية (0V) لكل الأجهزة.',
+          benefit:'بدون مسار العودة، التيار لا يكتمل — لا قراءة ولا موجة.',
+          formula:'GND = 0V (مرجع القياس)'
+        },
+        {
+          from:'FG_GND', to:'GND',
+          desc:'أرضي المولّد → الأرضي المشترك',
+          why:'ربط أرضي المولّد بأرضي الحمل يضمن أن كلا الطرفين يشيران إلى نفس 0V.',
+          benefit:'بدون هذا الربط، ستظهر قراءة معكوسة أو غير مستقرة.',
+          formula:'V(FG_GND) = V(GND) = 0V'
+        },
+        {
+          from:'SC_P', to:'D1_K',
+          desc:'مدخل CH1+ للأوسيلوسكوب → خرج الدايود',
+          why:'مدخل CH1+ يقيس الجهد اللحظي. نوصله عند خرج الدايود لرؤية الموجة بعد التقويم.',
+          benefit:'سترى على شاشة الأوسيلوسكوب النصف الموجب فقط — النصف السالب مُزال.',
+          formula:'V_measured(t) = Vout(t)'
+        },
+        {
+          from:'SC_G', to:'GND',
+          desc:'أرضي CH1 → الأرضي',
+          why:'أرضي الأوسيلوسكوب يوفر المرجع (0V) لقياس CH1.',
+          benefit:'بدون الأرضي، الإشارة المعروضة ستكون متذبذبة بلا معنى.',
+          formula:'V_CH1 = V(SC_P) − V(SC_G)'
+        }
+      ]
+    },
+    'full-wave': {
+      title:'موجة كاملة (CT)', en:'Full-Wave', vdrop:0.7,
+      desc:'دايودان يتناوبان — كل واحد يمرّر نصف موجة. يحتاج محوّلاً بنقطة وسطية CT.',
+      steps: [
+        {
+          from:'FG_OUT', to:'D1_A',
+          desc:'طرف المحوّل A → أنود D1',
+          why:'المحوّل يعطي طرفين A و B بجهد متماثل حول النقطة الوسطى CT. D1 يستقبل إشارة الطرف A.',
+          benefit:'خلال النصف الموجب للطرف A، D1 يوصل ويمرّر التيار إلى الحمل.',
+          formula:'V_A = +Vp·sin(ωt)'
+        },
+        {
+          from:'FG_CT', to:'D2_A',
+          desc:'نقطة الوسط CT → أنود D2',
+          why:'D2 يُغذّى من الطرف B عبر نقطة الوسط CT (وهو مرجع متماثل).',
+          benefit:'خلال النصف الموجب للطرف B (أي السالب للطرف A)، D2 يوصل بدلاً من D1.',
+          formula:'V_B = −Vp·sin(ωt)'
+        },
+        {
+          from:'D1_K', to:'R1_1',
+          desc:'كاثود D1 → طرف الحمل',
+          why:'كاثود D1 هو خرج التقويم للنصف الموجب — نوصله بطرف الحمل.',
+          benefit:'D1 يمرّر النصف الموجب إلى الحمل.',
+          formula:'Vout(D1) = max(0, V_A − 0.7V)'
+        },
+        {
+          from:'D2_K', to:'R1_1',
+          desc:'كاثود D2 → نفس طرف الحمل',
+          why:'كاثود D2 يوصل بنفس طرف الحمل — الدايودان يعملان بالتوازي على الحمل نفسه.',
+          benefit:'النتيجة: موجتان متتاليتان في نفس الاتجاه — موجة كاملة مقوّمة.',
+          formula:'Vout = max(Vout(D1), Vout(D2))'
+        },
+        {
+          from:'FG_GND', to:'R1_2',
+          desc:'طرف المحوّل B → الطرف الآخر للحمل',
+          why:'الطرف الآخر للحمل يعود إلى الطرف B من المحوّل لإكمال المسار.',
+          benefit:'بهذا يكتمل مسار العودة في كلا النصفين.',
+          formula:'Return path: load → B → CT → load'
+        },
+        {
+          from:'SC_P', to:'R1_1',
+          desc:'CH1+ → خرج الحمل (DC+)',
+          why:'نقيس عند الحمل مباشرة — هذه هي الموجة الكاملة المقوّمة.',
+          benefit:'سترى تردداً مضاعفاً (2×f) — نصفا الموجة في نفس الاتجاه.',
+          formula:'f_out = 2 × f_in'
+        },
+        {
+          from:'SC_G', to:'R1_2',
+          desc:'أرضي CH1 → الطرف الآخر للحمل',
+          why:'مرجع القياس هو الطرف الآخر للحمل (DC−) — نفس نقطة مرجع الحمل.',
+          benefit:'القراءة تعكس الجهد الفعلي على الحمل.',
+          formula:'V_CH1 = V(load)'
+        }
+      ]
+    },
+    'bridge': {
+      title:'قنطرة مقوّمة', en:'Bridge', vdrop:1.4,
+      desc:'4 دايودات — انخفاض 1.4V ولا يحتاج نقطة وسطية.',
+      steps: [
+        {
+          from:'FG_OUT', to:'D1_A',
+          desc:'طرف A → أنود D1 (AC+)',
+          why:'D1 يبدأ مسار التيار في النصف الموجب: من A عبر D1 إلى الحمل.',
+          benefit:'لو عكستَ (أنود D4 مثلاً)، يختل التوجيه وقد لا تحصل على تقويم.',
+          formula:'AC+ → D1_anode'
+        },
+        {
+          from:'FG_OUT', to:'D2_K',
+          desc:'طرف A → كاثود D2',
+          why:'D2 يعمل في الاتجاه المعاكس (من B). كاثوده يتصل بطرف A لأن التيار سيخرج منه إلى الحمل.',
+          benefit:'عندما يكون A موجباً، D2 مقطوع — لكنه سيعمل في النصف المعاكس.',
+          formula:'AC+ → D2_cathode'
+        },
+        {
+          from:'FG_GND', to:'D3_A',
+          desc:'طرف B → أنود D3 (AC−)',
+          why:'D3 يبدأ مسار التيار في النصف الذي يكون فيه B موجباً (أي A سالباً).',
+          benefit:'يعمل بالتوازي مع D4 ليكمل القنطرة.',
+          formula:'AC− → D3_anode'
+        },
+        {
+          from:'FG_GND', to:'D4_K',
+          desc:'طرف B → كاثود D4',
+          why:'D4 يعمل في النصف المعاكس (من A). كاثوده على B لأن التيار سيخرج منه إلى الحمل.',
+          benefit:'يكمل زوجي الدايودات في القنطرة.',
+          formula:'AC− → D4_cathode'
+        },
+        {
+          from:'D1_K', to:'R1_1',
+          desc:'كاثود D1 → طرف الحمل (DC+)',
+          why:'كاثود D1 هو أحد مخارج القنطرة الموجبة (النصف الموجب).',
+          benefit:'D1 و D3 يتناوبان في تغذية الطرف الموجب للحمل.',
+          formula:'DC+ = max(D1_K, D3_K) − drop'
+        },
+        {
+          from:'D3_K', to:'R1_1',
+          desc:'كاثود D3 → نفس طرف الحمل (DC+)',
+          why:'كاثود D3 يوصل بنفس طرف الحمل — القنطرة تُنتج خرجاً موحّداً من كلا النصفين.',
+          benefit:'النتيجة: جهد موجب مستمر على الحمل.',
+          formula:'DC+ = V_bridge_out'
+        },
+        {
+          from:'D2_A', to:'R1_2',
+          desc:'أنود D2 → الطرف الآخر للحمل (DC−)',
+          why:'D2 يعمل مع D4 لإعادة التيار من الحمل. أنوده يوصل بطرف DC−.',
+          benefit:'هذا هو مسار العودة للنصف الموجب.',
+          formula:'DC− = min(D2_A, D4_A)'
+        },
+        {
+          from:'D4_A', to:'R1_2',
+          desc:'أنود D4 → نفس الطرف الآخر (DC−)',
+          why:'D4 يكمل مسار العودة في النصف المعاكس.',
+          benefit:'كل نصف موجة له مسار عودة عبر D2 أو D4.',
+          formula:'DC− = V_bridge_return'
+        },
+        {
+          from:'SC_P', to:'R1_1',
+          desc:'CH1+ → خرج الحمل (DC+)',
+          why:'نقيس عند الحمل مباشرة — الجهد بعد التقويم الكامل.',
+          benefit:'سترى موجة كاملة مقوّمة — تردد مضاعف 2×f.',
+          formula:'Vout = |V_in| − 1.4V'
+        },
+        {
+          from:'SC_G', to:'R1_2',
+          desc:'أرضي CH1 → الطرف الآخر للحمل (DC−)',
+          why:'مرجع القياس هو طرف العودة للحمل.',
+          benefit:'قراءة صحيحة للجهد على الحمل.',
+          formula:'V_CH1 = V(DC+) − V(DC−)'
+        }
+      ]
+    }
+  };
+
+  /* ═══════ Physics — with current + power ═══════ */
+  function simulate(type, f, vp, hasCap, c, rL){
+    var spc=200, cyc=4, total=spc*cyc, dt=1/(f*spc), RC = hasCap ? (rL*c) : 1e9;
+    var vdrop = (type==='bridge') ? 1.4 : 0.7, vout=0, sm=[];
+    for(var i=0;i<total;i++){
+      var t=i*dt, vin=vp*Math.sin(2*Math.PI*f*t), rect;
+      if(type==='half-wave'){ rect = vin>vdrop ? vin-vdrop : 0; }
+      else { var a=Math.abs(vin); rect = a>vdrop ? a-vdrop : 0; }
+      if(hasCap){ if(rect>vout) vout=rect; else vout*=Math.exp(-dt/RC); }
+      else vout=rect;
+      var iout = vout / rL;
+      sm.push({ t:t, vin:vin, vout:vout, iout:iout });
+    }
+    var disp = sm.slice(sm.length-spc*2);
+    var inMax=0, outMax=0, outMin=Infinity, sum=0, sum2=0;
+    var iSum=0, iMax=0, pSum=0, pMax=0;
+    disp.forEach(function(s){
+      if(Math.abs(s.vin)>inMax) inMax=Math.abs(s.vin);
+      if(s.vout>outMax) outMax=s.vout;
+      if(s.vout<outMin) outMin=s.vout;
+      sum += s.vout; sum2 += s.vout*s.vout;
+      iSum += s.iout; if(s.iout>iMax) iMax=s.iout;
+      var p = s.vout*s.iout;
+      pSum += p; if(p>pMax) pMax=p;
+    });
+    var n=disp.length;
+    return {
+      samples: disp,
+      metrics: {
+        vpIn: inMax, vpOut: outMax, vrms: Math.sqrt(sum2/n), vdc: sum/n,
+        ripple: outMax-outMin,
+        ipPeak: iMax, idc: iSum/n, pAvg: pSum/n, pPeak: pMax
+      }
+    };
+  }
+
+  /* ═══════ SVG helpers (kept from v2) ═══════ */
+  function screw(x,y){
+    return '<g><circle cx="'+x+'" cy="'+y+'" r="5" fill="url(#metallic)" stroke="#1a1a1a" stroke-width="1"/>'+
+      '<line x1="'+(x-3)+'" y1="'+(y-3)+'" x2="'+(x+3)+'" y2="'+(y+3)+'" stroke="#111" stroke-width="1.4"/>'+
+      '<line x1="'+(x-3)+'" y1="'+(y+3)+'" x2="'+(x+3)+'" y2="'+(y-3)+'" stroke="#111" stroke-width="1.4"/></g>';
+  }
+  function knob(cx, cy, r, ang, lab, lblY){
+    var a=(ang||0)*Math.PI/180;
+    var px=cx+Math.sin(a)*r*0.68, py=cy-Math.cos(a)*r*0.68;
+    var s='<g filter="url(#dropShadow)">';
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(r+1.5)+'" fill="rgba(0,0,0,0.5)"/>';
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="url(#knobDark)" stroke="#0f1319" stroke-width="1.8"/>';
+    for(var i=0;i<12;i++){
+      var t=i*Math.PI/6;
+      s+='<line x1="'+(cx+Math.cos(t)*r*0.72)+'" y1="'+(cy+Math.sin(t)*r*0.72)+'" x2="'+(cx+Math.cos(t)*r*0.96)+'" y2="'+(cy+Math.sin(t)*r*0.96)+'" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>';
+    }
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(r*0.68)+'" fill="url(#knobTop)" stroke="#1e2530" stroke-width="0.8"/>';
+    s+='<line x1="'+cx+'" y1="'+cy+'" x2="'+px+'" y2="'+py+'" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>';
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="3" fill="#0a0d12" stroke="#666"/>';
+    s+='</g>';
+    if(lab) s+='<text x="'+cx+'" y="'+(lblY||(cy+r+15))+'" font-size="10" font-weight="800" fill="#cbd5e1" text-anchor="middle" letter-spacing="0.5">'+lab+'</text>';
+    return s;
+  }
+  function bananaJack(x, y, color, label){
+    var rim = color==='red'?'#dc2626':color==='black'?'#1f2937':'#16a34a';
+    return '<circle cx="'+x+'" cy="'+y+'" r="12" fill="url(#metallic)" stroke="#1a1a1a" stroke-width="1.2"/>'+
+      '<circle cx="'+x+'" cy="'+y+'" r="8" fill="'+rim+'" stroke="#000" stroke-width="1"/>'+
+      '<circle cx="'+x+'" cy="'+y+'" r="3.2" fill="#0a0a0a"/>'+
+      (label?'<text x="'+x+'" y="'+(y+24)+'" font-size="9" font-weight="800" fill="#e2e8f0" text-anchor="middle">'+label+'</text>':'');
+  }
+  function diodeSym(cx, cy, w, h){
+    return '<line x1="'+(cx-w/2-18)+'" y1="'+cy+'" x2="'+(cx-w/2)+'" y2="'+cy+'" stroke="#64748b" stroke-width="2.5"/>'+
+      '<polygon points="'+(cx-w/2)+','+(cy-h/2)+' '+(cx+w/2)+','+cy+' '+(cx-w/2)+','+(cy+h/2)+'" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>'+
+      '<line x1="'+(cx+w/2)+'" y1="'+(cy-h/2)+'" x2="'+(cx+w/2)+'" y2="'+(cy+h/2)+'" stroke="#e2e8f0" stroke-width="4"/>'+
+      '<line x1="'+(cx+w/2)+'" y1="'+cy+'" x2="'+(cx+w/2+18)+'" y2="'+cy+'" stroke="#64748b" stroke-width="2.5"/>';
+  }
+  function resSym(x1, x2, y){
+    var mx=(x1+x2)/2, w=x2-x1;
+    var d='M '+x1+' '+y+' L '+(x1+w*0.2)+' '+y;
+    for(var i=0;i<6;i++){ var px=x1+w*0.2+(i+1)*(w*0.6/6), sg=i%2===0?-1:1; d+=' L '+px+' '+(y+sg*14); }
+    d += ' L '+(x2-w*0.2)+' '+y+' L '+x2+' '+y;
+    return '<path d="'+d+'" fill="none" stroke="#d97706" stroke-width="3" stroke-linejoin="round"/>'+
+      '<rect x="'+(mx-22)+'" y="'+(y+18)+'" width="44" height="16" rx="3" fill="#1e293b" stroke="#475569"/>'+
+      '<text x="'+mx+'" y="'+(y+30)+'" font-size="10" font-weight="800" fill="#fbbf24" text-anchor="middle">1kΩ</text>';
+  }
+  function capSym(cx, cy){
+    return '<line x1="'+(cx-10)+'" y1="'+(cy-26)+'" x2="'+(cx+10)+'" y2="'+(cy-26)+'" stroke="#4ade80" stroke-width="3"/>'+
+      '<line x1="'+(cx-10)+'" y1="'+(cy-18)+'" x2="'+(cx+10)+'" y2="'+(cy-18)+'" stroke="#4ade80" stroke-width="2"/>'+
+      '<line x1="'+(cx-10)+'" y1="'+(cy+18)+'" x2="'+(cx+10)+'" y2="'+(cy+18)+'" stroke="#4ade80" stroke-width="2"/>'+
+      '<line x1="'+(cx-10)+'" y1="'+(cy+26)+'" x2="'+(cx+10)+'" y2="'+(cy+26)+'" stroke="#4ade80" stroke-width="3"/>'+
+      '<line x1="'+cx+'" y1="'+(cy-40)+'" x2="'+cx+'" y2="'+(cy-26)+'" stroke="#94a3b8" stroke-width="2"/>'+
+      '<line x1="'+cx+'" y1="'+(cy+26)+'" x2="'+cx+'" y2="'+(cy+40)+'" stroke="#94a3b8" stroke-width="2"/>'+
+      '<text x="'+(cx+18)+'" y="'+(cy-22)+'" font-size="11" font-weight="800" fill="#4ade80">+</text>'+
+      '<text x="'+(cx+26)+'" y="'+(cy+10)+'" font-size="10" font-weight="700" fill="#16a34a">100µF</text>';
+  }
+  function gndSym(cx, cy){
+    return '<line x1="'+cx+'" y1="'+(cy-18)+'" x2="'+cx+'" y2="'+(cy+6)+'" stroke="#94a3b8" stroke-width="2.5"/>'+
+      '<line x1="'+(cx-24)+'" y1="'+(cy+6)+'" x2="'+(cx+24)+'" y2="'+(cy+6)+'" stroke="#cbd5e1" stroke-width="3"/>'+
+      '<line x1="'+(cx-15)+'" y1="'+(cy+15)+'" x2="'+(cx+15)+'" y2="'+(cy+15)+'" stroke="#cbd5e1" stroke-width="3"/>'+
+      '<line x1="'+(cx-6)+'" y1="'+(cy+24)+'" x2="'+(cx+6)+'" y2="'+(cy+24)+'" stroke="#cbd5e1" stroke-width="3"/>';
+  }
+  function drawDeviceBadge(cx, topY, icon, label, color){
+    color = color || '#7c3aed';
+    var w = 40 + label.length*8;
+    var x = cx - w/2, y = topY - 34;
+    return '<g class="dev-badge">' +
+      '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="28" rx="14" fill="rgba(15,23,42,0.96)" stroke="'+color+'" stroke-width="1.5"/>' +
+      '<text x="'+(x+18)+'" y="'+(y+20)+'" font-size="16" text-anchor="middle">'+icon+'</text>' +
+      '<text x="'+(x+w/2+10)+'" y="'+(y+20)+'" font-size="13" font-weight="800" fill="#e2e8f0" text-anchor="middle">'+label+'</text>' +
+      '</g>';
+  }
+
+  /* ═══════ Device drawings ═══════ */
+  function drawFG(){
+    var x=20,y=60,w=330,h=260,s='';
+    s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#creamMetal)" stroke="#6b5e3a" stroke-width="2"/></g>';
+    s+=screw(x+12,y+12)+screw(x+w-12,y+12)+screw(x+12,y+h-12)+screw(x+w-12,y+h-12);
+    s+=drawDeviceBadge(x+w/2, y, '⚡', 'مولّد الإشارة', '#f59e0b');
+    s+='<rect x="'+(x+26)+'" y="'+(y+10)+'" width="76" height="20" rx="3" fill="#c4141c"/>';
+    s+='<text x="'+(x+64)+'" y="'+(y+24)+'" font-size="12" font-weight="900" fill="#fff" text-anchor="middle">VICTOR</text>';
+    s+='<text x="'+(x+w-26)+'" y="'+(y+24)+'" font-size="9" font-weight="700" font-style="italic" fill="#4a3a1a" text-anchor="end">VC2002 FUNCTION GEN</text>';
+    s+='<rect x="'+(x+18)+'" y="'+(y+38)+'" width="140" height="66" rx="3" fill="#08101c" stroke="#334155" stroke-width="1.5"/>';
+    s+='<rect x="'+(x+168)+'" y="'+(y+38)+'" width="144" height="66" rx="3" fill="#08101c" stroke="#334155" stroke-width="1.5"/>';
+    s+='<text x="'+(x+26)+'" y="'+(y+52)+'" font-size="8" fill="#64748b">FREQ kHz</text>';
+    s+='<text x="'+(x+176)+'" y="'+(y+52)+'" font-size="8" fill="#64748b">AMPLITUDE Vp</text>';
+    s+='<text x="'+(x+88)+'" y="'+(y+90)+'" font-size="24" font-family="monospace" font-weight="700" fill="#4ade80" text-anchor="middle" id="fgFreqDisp">1.00</text>';
+    s+='<text x="'+(x+240)+'" y="'+(y+90)+'" font-size="24" font-family="monospace" font-weight="700" fill="#4ade80" text-anchor="middle" id="fgAmpDisp">5.0</text>';
+    var labs=['WAVE','RNG','FADJ','AADJ','RUN'];
+    for(var i=0;i<5;i++){
+      var bx=x+18+i*60;
+      s+='<rect x="'+bx+'" y="'+(y+114)+'" width="52" height="24" rx="4" fill="url(#btnCream)" stroke="#8a7a4a"/>';
+      s+='<text x="'+(bx+26)+'" y="'+(y+130)+'" font-size="8.5" font-weight="800" fill="#3a2a1a" text-anchor="middle">'+labs[i]+'</text>';
+    }
+    s+=knob(x+85, y+185, 24, 35, 'FREQ');
+    s+=knob(x+245, y+185, 24, -35, 'AMP');
+    reg('FG_CT',  x+55,  y+h-14, {kind:'panel', label:'CT', role:'نقطة وسط المحوّل', hint:'مرجع متماثل بين A و B'});
+    reg('FG_OUT', x+165, y+h-14, {kind:'red',   label:'OUT', role:'خرج الإشارة A', hint:'الطرف الموجب للمولّد'});
+    reg('FG_GND', x+275, y+h-14, {kind:'black', label:'GND', role:'أرضي المولّد', hint:'مرجع 0V — طرف العودة'});
+    return s;
+  }
+
+  function drawPanel(){
+    var x=380,y=55,w=820,h=530,s='';
+    s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="12" fill="url(#wood)" stroke="#2a1810" stroke-width="2.5"/></g>';
+    s+='<rect x="'+(x+14)+'" y="'+(y+14)+'" width="'+(w-28)+'" height="'+(h-28)+'" rx="6" fill="#f7f5f0" stroke="#b9a58c" stroke-width="1.5"/>';
+    s+=drawDeviceBadge(x+w/2, y, '🔌', 'لوحة العناصر', '#16a34a');
+    [[x+28,y+28],[x+w-28,y+28],[x+28,y+h-28],[x+w-28,y+h-28]].forEach(function(p){
+      s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="#d6cfc2" stroke="#9a8f7a"/>';
+    });
+    s+='<rect x="'+(x+w/2-60)+'" y="'+(y-12)+'" width="120" height="24" rx="4" fill="#1f6fd0" stroke="#0f3f80"/>';
+    s+='<text x="'+(x+w/2)+'" y="'+(y+5)+'" font-size="14" font-weight="900" fill="#fff" text-anchor="middle">Board 4</text>';
+    var cyArr=[115,215,315,415];
+    for(var i=0;i<4;i++){
+      var cy=cyArr[i], dx=x+90, cx=dx+75;
+      s+=diodeSym(cx, cy, 50, 46);
+      s+='<text x="'+cx+'" y="'+(cy-36)+'" font-size="14" font-weight="900" fill="#374151" text-anchor="middle">D'+(i+1)+'</text>';
+      reg('D'+(i+1)+'_A', dx, cy, {kind:'panel', label:'A', role:'أنود الدايود D'+(i+1), hint:'مدخل التيار — الدايود يسمح بالمرور هنا فقط'});
+      reg('D'+(i+1)+'_K', dx+150, cy, {kind:'panel', label:'K', role:'كاثود الدايود D'+(i+1), hint:'مخرج التيار — للديود اتجاه واحد'});
+    }
+    s+=resSym(x+330, x+620, 115);
+    reg('R1_1', x+330, 115, {kind:'panel', label:'1', role:'طرف الحمل الأول', hint:'أحد طرفي المقاومة R1k'});
+    reg('R1_2', x+620, 115, {kind:'panel', label:'2', role:'طرف الحمل الثاني', hint:'الطرف الآخر للمقاومة R1k'});
+    s+=capSym(x+475, 290);
+    reg('C1_1', x+475, 260, {kind:'panel', label:'+', role:'القطب الموجب للمكثف', hint:'توازي مع الحمل — يقلّل التموّج'});
+    reg('C1_2', x+475, 320, {kind:'panel', label:'−', role:'القطب السالب للمكثف', hint:'عادةً للأرضي'});
+    s+=gndSym(x+475, 425);
+    s+='<text x="'+(x+475)+'" y="'+(y+h-50)+'" font-size="13" font-weight="800" fill="#475569" text-anchor="middle">GND</text>';
+    reg('GND', x+475, 425, {kind:'panel', label:'GND', role:'الأرضي المشترك', hint:'مرجع 0V لكل الدائرة — مسار العودة'});
+    s+='<path d="M'+(x+640)+' 180 H'+(x+750)+' V250 H'+(x+640)+'" fill="none" stroke="#d6cfc2" stroke-width="2" stroke-dasharray="3 3"/>';
+    s+='<text x="'+(x+w/2)+'" y="'+(y+h-10)+'" font-size="13" font-weight="800" fill="#c4141c" text-anchor="middle" direction="rtl">لوحة تجارب أساسيات الإلكترونيك — Board 4</text>';
+    return s;
+  }
+
+  function drawDMM(idx, x, y){
+    var w=150,h=270,s='';
+    s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="18" fill="url(#holsterYellow)" stroke="#7a4900" stroke-width="2"/></g>';
+    s+='<rect x="'+(x+9)+'" y="'+(y+9)+'" width="'+(w-18)+'" height="'+(h-18)+'" rx="12" fill="url(#darkPlastic)" stroke="#111" stroke-width="1.5"/>';
+    s+=drawDeviceBadge(x+w/2, y, '🔍', 'أفوميتر #'+(idx+1), '#f59e0b');
+    s+='<text x="'+(x+w/2)+'" y="'+(y+28)+'" font-size="12" font-weight="900" font-style="italic" fill="#e33b2e" text-anchor="middle">VICTOR</text>';
+    s+='<text x="'+(x+w/2)+'" y="'+(y+42)+'" font-size="8" font-weight="700" fill="#c9c4b4" text-anchor="middle">88A · DIGITAL MULTIMETER</text>';
+    s+='<rect x="'+(x+14)+'" y="'+(y+50)+'" width="'+(w-28)+'" height="52" rx="4" fill="url(#lcdGreen)" stroke="#0a0f08" stroke-width="2"/>';
+    s+='<text x="'+(x+w-22)+'" y="'+(y+86)+'" font-size="26" font-family="monospace" font-weight="900" fill="#0e180a" text-anchor="end" id="dmm'+idx+'">0.00</text>';
+    s+='<text x="'+(x+22)+'" y="'+(y+64)+'" font-size="8" font-weight="800" fill="#2b3a20" id="dmm'+idx+'u">V⎓</text>';
+    s+='<circle cx="'+(x+w/2)+'" cy="'+(y+160)+'" r="44" fill="#121517" stroke="#3a4046" stroke-width="3"/>';
+    for(var t=0;t<24;t++){
+      var a=t*Math.PI/12;
+      s+='<line x1="'+(x+w/2+Math.cos(a)*37)+'" y1="'+(y+160+Math.sin(a)*37)+'" x2="'+(x+w/2+Math.cos(a)*43)+'" y2="'+(y+160+Math.sin(a)*43)+'" stroke="#555" stroke-width="1.2"/>';
+    }
+    s+='<circle cx="'+(x+w/2)+'" cy="'+(y+160)+'" r="30" fill="url(#knobDark)" stroke="#444"/>';
+    s+='<line x1="'+(x+w/2)+'" y1="'+(y+160)+'" x2="'+(x+w/2)+'" y2="'+(y+128)+'" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>';
+    var jx=[x+32, x+62, x+92, x+122];
+    var jl=['10A','mA','COM','VΩ'];
+    var jc=['red','red','black','red'];
+    for(var i=0;i<4;i++) s+=bananaJack(jx[i], y+h-34, jc[i], jl[i]);
+    return s;
+  }
+
+  function drawOscilloscope(){
+    var x=1220,y=60,w=560,h=320,s='';
+    s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#scopeGrey)" stroke="#475047" stroke-width="2"/></g>';
+    s+=screw(x+14,y+14)+screw(x+w-14,y+14)+screw(x+14,y+h-14)+screw(x+w-14,y+h-14);
+    s+=drawDeviceBadge(x+w/2, y, '📺', 'أوسيلوسكوب', '#3b82f6');
+    s+='<text x="'+(x+30)+'" y="'+(y+28)+'" font-size="12" font-weight="900" fill="#1b4f9a">Ahl Al-Kawther · AOS-2020CH · 20MHz</text>';
+    s+='<rect x="'+(x+22)+'" y="'+(y+42)+'" width="350" height="240" rx="8" fill="#050d08" stroke="#1e241f" stroke-width="3"/>';
+    s+='<rect x="'+(x+26)+'" y="'+(y+46)+'" width="342" height="232" rx="4" fill="url(#crtBg)"/>';
+    for(var i=1;i<10;i++) s+='<line x1="'+(x+26+i*34.2)+'" y1="'+(y+46)+'" x2="'+(x+26+i*34.2)+'" y2="'+(y+278)+'" stroke="#1c3a28" stroke-width="0.8"/>';
+    for(var j=1;j<8;j++) s+='<line x1="'+(x+26)+'" y1="'+(y+46+j*29)+'" x2="'+(x+368)+'" y2="'+(y+46+j*29)+'" stroke="#1c3a28" stroke-width="0.8"/>';
+    s+='<line x1="'+(x+197)+'" y1="'+(y+46)+'" x2="'+(x+197)+'" y2="'+(y+278)+'" stroke="#2c5a3c" stroke-width="1"/>';
+    s+='<line x1="'+(x+26)+'" y1="'+(y+162)+'" x2="'+(x+368)+'" y2="'+(y+162)+'" stroke="#2c5a3c" stroke-width="1"/>';
+    // Vin dashed
+    s+='<path id="scopeWaveIn" d="" fill="none" stroke="#f2a03d" stroke-width="2" stroke-dasharray="6 4" opacity="0.85"/>';
+    // Vout solid
+    s+='<path id="scopeWave" d="" fill="none" stroke="#4ade80" stroke-width="3" filter="url(#glow)"/>';
+    s+='<g class="lab-knob" data-knob="vdiv" style="cursor:pointer">'+knob(x+420, y+95, 22, 0, 'V/DIV')+'</g>';
+    s+='<g class="lab-knob" data-knob="tdiv" style="cursor:pointer">'+knob(x+500, y+95, 22, 0, 'T/DIV')+'</g>';
+    s+='<g class="lab-knob" data-knob="pos" style="cursor:pointer">'+knob(x+420, y+195, 16, 0, 'POS')+'</g>';
+    s+='<g class="lab-knob" data-knob="trig" style="cursor:pointer">'+knob(x+500, y+195, 16, 0, 'TRIG')+'</g>';
+    reg('SC_P', x+410, y+h-28, {kind:'red',   label:'CH1', role:'مدخل CH1+ للأوسيلوسكوب', hint:'نقيس الجهد اللحظي هنا'});
+    reg('SC_G', x+480, y+h-28, {kind:'black', label:'GND', role:'أرضي الأوسيلوسكوب', hint:'مرجع القياس (0V)'});
+    s+='<text x="'+(x+445)+'" y="'+(y+h-54)+'" font-size="9" font-weight="800" fill="#1e241f" text-anchor="middle">CH1 INPUT</text>';
+    // CRT text overlays
+    s+='<text x="'+(x+34)+'" y="'+(y+64)+'" font-size="11" font-weight="800" fill="#4ade80" id="scTxtVdiv">V/DIV 2V</text>';
+    s+='<text x="'+(x+34)+'" y="'+(y+80)+'" font-size="11" font-weight="800" fill="#4ade80" id="scTxtTdiv">T/DIV 0.5ms</text>';
+    // TRIG'D LED
+    s+='<circle cx="'+(x+360)+'" cy="'+(y+66)+'" r="5" fill="#3a3a2a" stroke="#0a0a0a" stroke-width="1" id="scTrigLed"/>';
+    s+='<text x="'+(x+360)+'" y="'+(y+84)+'" font-size="8" font-weight="800" fill="#94a3b8" text-anchor="middle">TRIG\'D</text>';
+    return s;
+  }
+
+  function drawPSU(idx, x, y){
+    var w=310,h=390,s='';
+    s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#psuSilver)" stroke="#4b5563" stroke-width="2"/></g>';
+    s+=screw(x+12,y+12)+screw(x+w-12,y+12)+screw(x+12,y+h-12)+screw(x+w-12,y+h-12);
+    s+=drawDeviceBadge(x+w/2, y, '🔋', 'باور سبلاي #'+(idx+1), '#ef4444');
+    s+='<rect x="'+(x+24)+'" y="'+(y+12)+'" width="140" height="20" rx="3" fill="#1e3a5f"/>';
+    s+='<text x="'+(x+94)+'" y="'+(y+26)+'" font-size="10" font-weight="900" fill="#fff" text-anchor="middle">Ahl Al Kawther</text>';
+    s+='<text x="'+(x+w-24)+'" y="'+(y+26)+'" font-size="12" font-weight="800" fill="#1c2228" text-anchor="end">TP-1305EC</text>';
+    s+='<rect x="'+(x+20)+'" y="'+(y+44)+'" width="126" height="90" rx="4" fill="#050808" stroke="#1e293b" stroke-width="2"/>';
+    s+='<rect x="'+(x+164)+'" y="'+(y+44)+'" width="126" height="90" rx="4" fill="#050808" stroke="#1e293b" stroke-width="2"/>';
+    s+='<text x="'+(x+30)+'" y="'+(y+62)+'" font-size="9" fill="#64748b">VOLTS</text>';
+    s+='<text x="'+(x+174)+'" y="'+(y+62)+'" font-size="9" fill="#64748b">AMPS</text>';
+    s+='<text x="'+(x+83)+'" y="'+(y+114)+'" font-size="28" font-family="monospace" font-weight="900" fill="#4ade80" text-anchor="middle" id="psu'+idx+'V">12.0</text>';
+    s+='<text x="'+(x+227)+'" y="'+(y+114)+'" font-size="28" font-family="monospace" font-weight="900" fill="#fb5a5a" text-anchor="middle" id="psu'+idx+'A">2.00</text>';
+    s+=knob(x+88, y+205, 30, 0, 'VOLTAGE');
+    s+=knob(x+222, y+205, 30, 0, 'CURRENT');
+    s+='<circle cx="'+(x+65)+'" cy="'+(y+290)+'" r="10" fill="#16a34a" stroke="#0a3a1c" stroke-width="2" filter="url(#glow)"/>';
+    s+='<text x="'+(x+85)+'" y="'+(y+295)+'" font-size="12" font-weight="800" fill="#16a34a">C.V.</text>';
+    s+='<circle cx="'+(x+195)+'" cy="'+(y+290)+'" r="10" fill="#4a1414" stroke="#1a0a0a" stroke-width="2"/>';
+    s+='<text x="'+(x+215)+'" y="'+(y+295)+'" font-size="12" font-weight="800" fill="#dc2626">C.C.</text>';
+    s+='<rect x="'+(x+24)+'" y="'+(y+318)+'" width="130" height="30" rx="4" fill="#2a2a2a" stroke="#555"/>';
+    s+='<text x="'+(x+89)+'" y="'+(y+338)+'" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">POWER</text>';
+    reg('PS'+idx+'_P', x+255, y+h-28, {kind:'red',   label:'+', role:'خرج موجب للباور سبلاي '+idx, hint:'جهد DC ثابت'});
+    reg('PS'+idx+'_N', x+165, y+h-28, {kind:'black', label:'−', role:'خرج سالب', hint:'مرجع الإرجاع'});
+    return s;
+  }
+
+  function drawBench(){
+    var x=350,y=660,w=470,h=420,s='';
+    s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#creamMetal)" stroke="#5c4a2a" stroke-width="2.5"/></g>';
+    s+=screw(x+14,y+14)+screw(x+w-14,y+14)+screw(x+14,y+h-14)+screw(x+w-14,y+h-14);
+    s+=drawDeviceBadge(x+w/2, y, '📊', 'أفوميتر مكتبي', '#8b5cf6');
+    s+='<text x="'+(x+34)+'" y="'+(y+32)+'" font-size="15" font-weight="900" fill="#4a3a1a">VICTOR</text>';
+    s+='<text x="'+(x+w-34)+'" y="'+(y+32)+'" font-size="11" font-weight="700" font-style="italic" fill="#4a3a1a" text-anchor="end">VC8045-II · 19999 COUNTS</text>';
+    s+='<rect x="'+(x+26)+'" y="'+(y+48)+'" width="290" height="150" rx="6" fill="url(#lcdBench)" stroke="#2a3324" stroke-width="3"/>';
+    s+='<text x="'+(x+42)+'" y="'+(y+74)+'" font-size="11" font-weight="800" fill="#2b3a20">DC V</text>';
+    s+='<text x="'+(x+298)+'" y="'+(y+168)+'" font-size="52" font-family="monospace" font-weight="900" fill="#0e180a" text-anchor="end" id="benchDisp">0.000</text>';
+    s+='<circle cx="'+(x+385)+'" cy="'+(y+122)+'" r="55" fill="#2c2c28" stroke="#111" stroke-width="3"/>';
+    s+='<circle cx="'+(x+385)+'" cy="'+(y+122)+'" r="36" fill="url(#knobDark)" stroke="#444"/>';
+    s+='<line x1="'+(x+385)+'" y1="'+(y+122)+'" x2="'+(x+385)+'" y2="'+(y+78)+'" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>';
+    var bl=['HOLD','REL','MAX/MIN','RATE'];
+    for(var i=0;i<4;i++){
+      var bx=x+26+i*108;
+      s+='<rect x="'+bx+'" y="'+(y+216)+'" width="90" height="32" rx="5" fill="url(#btnCream)" stroke="#8a7a4a"/>';
+      s+='<text x="'+(bx+45)+'" y="'+(y+236)+'" font-size="10" font-weight="800" fill="#3a2a1a" text-anchor="middle">'+bl[i]+'</text>';
+    }
+    reg('BM_VO',  x+370, y+h-38, {kind:'red',   label:'VΩHz', role:'مدخل القياس', hint:'جهد/مقاومة/تردد'});
+    reg('BM_COM', x+270, y+h-38, {kind:'black', label:'COM', role:'الأرضي', hint:'مرجع القياس'});
+    return s;
+  }
+
+  function drawSwitch(){
+    var x=1550,y=440,w=230,h=270,s='';
+    s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="12" fill="url(#darkPlastic)" stroke="#334155" stroke-width="2"/></g>';
+    s+='<text x="'+(x+w/2)+'" y="'+(y+26)+'" font-size="12" font-weight="900" fill="#cbd5e1" text-anchor="middle">MAIN SWITCH</text>';
+    s+=drawDeviceBadge(x+w/2, y, '⏻', 'مفتاح المحوّلة', '#64748b');
+    s+='<circle cx="'+(x+70)+'" cy="'+(y+85)+'" r="24" fill="#7a1414" stroke="#1a1a1a" stroke-width="2.5"/>';
+    s+='<circle cx="'+(x+70)+'" cy="'+(y+85)+'" r="10" fill="#ff2a1a" opacity="0.4"/>';
+    s+='<text x="'+(x+70)+'" y="'+(y+126)+'" font-size="11" font-weight="700" fill="#94a3b8" text-anchor="middle">C10</text>';
+    s+='<rect x="'+(x+140)+'" y="'+(y+50)+'" width="60" height="60" rx="6" fill="url(#orangeSwitch)" stroke="#8a5a10" stroke-width="2"/>';
+    s+='<text x="'+(x+170)+'" y="'+(y+132)+'" font-size="10" font-weight="700" fill="#cbd5e1" text-anchor="middle">POWER</text>';
+    s+='<text x="'+(x+w/2)+'" y="'+(y+h-20)+'" font-size="10" fill="#94a3b8" text-anchor="middle" direction="rtl">مفتاح المحوّلة</text>';
+    return s;
+  }
+
+  function drawLiveInfo(){
+    var x=1220,y=720,w=560,h=360,s='';
+    s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="12" fill="#111827" stroke="#374151" stroke-width="1.5"/>';
+    s+='<text x="'+(x+20)+'" y="'+(y+28)+'" font-size="13" font-weight="900" fill="#f2d492">الحالة الحيّة + المفتاح</text>';
+    // legend
+    s+='<circle cx="'+(x+30)+'" cy="'+(y+60)+'" r="9" fill="#94a3b8" stroke="#1e293b" stroke-width="2"/>';
+    s+='<text x="'+(x+48)+'" y="'+(y+65)+'" font-size="11" fill="#cbd5e1">متاح</text>';
+    s+='<circle cx="'+(x+110)+'" cy="'+(y+60)+'" r="10" fill="#fcd34d" stroke="#f59e0b" stroke-width="2.5"/>';
+    s+='<text x="'+(x+128)+'" y="'+(y+65)+'" font-size="11" fill="#cbd5e1">المطلوب الآن</text>';
+    s+='<circle cx="'+(x+245)+'" cy="'+(y+60)+'" r="10" fill="#4ade80" stroke="#052e16" stroke-width="2"/>';
+    s+='<text x="'+(x+263)+'" y="'+(y+65)+'" font-size="11" fill="#cbd5e1">موصول</text>';
+    s+='<line x1="'+(x+24)+'" y1="'+(y+96)+'" x2="'+(x+70)+'" y2="'+(y+96)+'" stroke="#4ade80" stroke-width="5" stroke-linecap="round"/>';
+    s+='<text x="'+(x+82)+'" y="'+(y+101)+'" font-size="11" fill="#cbd5e1">سلك صحيح</text>';
+    s+='<line x1="'+(x+180)+'" y1="'+(y+96)+'" x2="'+(x+226)+'" y2="'+(y+96)+'" stroke="#f87171" stroke-width="5" stroke-linecap="round"/>';
+    s+='<text x="'+(x+238)+'" y="'+(y+101)+'" font-size="11" fill="#cbd5e1">سلك خاطئ</text>';
+    // Live status
+    s+='<rect x="'+(x+20)+'" y="'+(y+118)+'" width="'+(w-40)+'" height="120" rx="8" fill="#0a1420" stroke="#1e293b"/>';
+    s+='<text x="'+(x+36)+'" y="'+(y+146)+'" font-size="11" font-weight="800" fill="#64748b">حالة الدائرة</text>';
+    s+='<text x="'+(x+36)+'" y="'+(y+172)+'" font-size="13" font-weight="800" fill="#4ade80" id="liveStatus">⏳ غير مكتملة</text>';
+    s+='<text x="'+(x+36)+'" y="'+(y+196)+'" font-size="11" fill="#fbbf24" id="liveStep">الخطوة الحالية: اضغط طرفاً</text>';
+    s+='<text x="'+(x+36)+'" y="'+(y+220)+'" font-size="10" fill="#94a3b8" id="liveCurrent">التيار: — · القدرة: —</text>';
+    s+='<text x="'+(x+w/2)+'" y="'+(y+h-22)+'" font-size="10" fill="#64748b" text-anchor="middle" direction="rtl">مرّر المؤشر على أي طرف لرؤية شرحه</text>';
+    return s;
+  }
+
+  /* ═══════ Wires & terminals ═══════ */
+  function drawWiresInner(){
+    var s='';
+    var complete = state.stepIndex === (state.exp ? state.exp.steps.length : 0);
+    state.wires.forEach(function(w){
+      var f=TERMS[w.from], t=TERMS[w.to];
+      if(!f||!t) return;
+      var dx=Math.abs(f.x-t.x), dy=Math.abs(f.y-t.y);
+      var mx=(f.x+t.x)/2, my=Math.min(f.y,t.y)-Math.min(110, Math.max(30, dx*0.18));
+      var d='M '+f.x+' '+f.y+' Q '+mx+' '+my+' '+t.x+' '+t.y;
+      var col = w.valid ? '#4ade80' : '#f87171';
+      s+='<path d="'+d+'" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="9" stroke-linecap="round"/>';
+      s+='<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="5.5" stroke-linecap="round"/>';
+      s+='<path d="'+d+'" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>';
+      if(complete && w.valid){
+        s+='<path d="'+d+'" fill="none" stroke="#fef08a" stroke-width="2.5" stroke-dasharray="10 14" class="wire-flow"/>';
+      }
+    });
+    return s;
+  }
+  function drawTermsInner(){
+    var s='', exp=state.exp;
+    var next = exp && exp.steps[state.stepIndex];
+    var targets = next ? [next.from, next.to] : [];
+    Object.keys(TERMS).forEach(function(id){
+      var t=TERMS[id];
+      var isPend=state.pending===id;
+      var isTarget=targets.indexOf(id)!==-1;
+      var isConn=state.wires.some(function(w){return w.from===id||w.to===id;});
+      var color = t.kind==='black'?'black':t.kind==='red'?'red':t.kind==='panel'?'yellow':'green';
+      var r = isPend?17:(isTarget?15:13);
+      var ring = isPend?'#fbbf24':(isTarget?'#facc15':(isConn?'#4ade80':'#94a3b8'));
+      if(isPend||isTarget) s+='<circle cx="'+t.x+'" cy="'+t.y+'" r="'+(r+10)+'" fill="'+ring+'" opacity="0.35" class="pulse"/>';
+      s+='<circle class="lab-term" data-tid="'+id+'" cx="'+t.x+'" cy="'+t.y+'" r="'+r+'" fill="#0f172a" stroke="'+ring+'" stroke-width="'+(isPend||isTarget?3.5:2)+'" style="cursor:pointer"/>';
+      var coreCol = isPend?'#fbbf24':(isTarget?'#fcd34d':(isConn?'#4ade80':(color==='red'?'#dc2626':color==='black'?'#111827':color==='yellow'?'#eab308':'#16a34a')));
+      s+='<circle cx="'+t.x+'" cy="'+t.y+'" r="'+(r*0.55)+'" fill="'+coreCol+'" pointer-events="none"/>';
+      if(t.label && t.label !== id){
+        var isOuter = id.indexOf('FG_')===0 || id.indexOf('SC_')===0 || id.indexOf('PS')===0 || id.indexOf('BM_')===0;
+        if(isOuter){
+          s+='<text x="'+t.x+'" y="'+(t.y+r+16)+'" font-size="11" font-weight="800" fill="#e2e8f0" text-anchor="middle" pointer-events="none">'+t.label+'</text>';
+        } else {
+          s+='<text x="'+t.x+'" y="'+(t.y-r-7)+'" font-size="11" font-weight="800" fill="#cbd5e1" text-anchor="middle" pointer-events="none">'+t.label+'</text>';
+        }
+      }
+    });
+    return s;
+  }
+
+  function buildBoard(){
+    var s='<svg id="boardSvg" viewBox="0 0 1800 1120" preserveAspectRatio="xMidYMid meet">';
+    s+='<defs>'+
+      '<filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+
+      '<filter id="dropShadow" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.65"/></filter>'+
+      '<linearGradient id="creamMetal" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f1ead4"/><stop offset="50%" stop-color="#ddd3b8"/><stop offset="100%" stop-color="#bfb393"/></linearGradient>'+
+      '<linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6b4423"/><stop offset="50%" stop-color="#4e3018"/><stop offset="100%" stop-color="#3a220f"/></linearGradient>'+
+      '<linearGradient id="holsterYellow" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fbbf24"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/></linearGradient>'+
+      '<linearGradient id="darkPlastic" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#343a40"/><stop offset="60%" stop-color="#1f2327"/><stop offset="100%" stop-color="#111417"/></linearGradient>'+
+      '<linearGradient id="lcdGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c5d3aa"/><stop offset="100%" stop-color="#a3b488"/></linearGradient>'+
+      '<linearGradient id="lcdBench" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#b4c7a2"/><stop offset="100%" stop-color="#93a882"/></linearGradient>'+
+      '<linearGradient id="scopeGrey" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#cfd5cc"/><stop offset="50%" stop-color="#b2bab0"/><stop offset="100%" stop-color="#949c92"/></linearGradient>'+
+      '<radialGradient id="crtBg" cx="50%" cy="50%" r="70%"><stop offset="0%" stop-color="#0d291a"/><stop offset="100%" stop-color="#030a06"/></radialGradient>'+
+      '<linearGradient id="psuSilver" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e5e9ee"/><stop offset="50%" stop-color="#cdd3da"/><stop offset="100%" stop-color="#9fa8b2"/></linearGradient>'+
+      '<linearGradient id="metallic" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="50%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#475569"/></linearGradient>'+
+      '<linearGradient id="btnCream" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f5efdc"/><stop offset="100%" stop-color="#c9be9e"/></linearGradient>'+
+      '<linearGradient id="orangeSwitch" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fb923c"/><stop offset="100%" stop-color="#c2410c"/></linearGradient>'+
+      '<radialGradient id="knobDark" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#525a64"/><stop offset="60%" stop-color="#262b31"/><stop offset="100%" stop-color="#0d1014"/></radialGradient>'+
+      '<radialGradient id="knobTop" cx="40%" cy="35%" r="65%"><stop offset="0%" stop-color="#6b7480"/><stop offset="100%" stop-color="#1e2329"/></radialGradient>'+
+      '</defs>';
+    s+='<rect width="1800" height="1120" fill="#0b1220"/>';
+    // Workbench mat
+    s+='<rect x="12" y="12" width="1776" height="1096" rx="18" fill="#0e1a2b" stroke="#1e3a5f" stroke-width="2"/>';
+    s+='<rect x="22" y="22" width="1756" height="1076" rx="14" fill="#0f1c2e" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="8 4"/>';
+    for(var gx=40;gx<1800;gx+=40) s+='<line x1="'+gx+'" y1="40" x2="'+gx+'" y2="980" stroke="#152a40" stroke-width="0.6"/>';
+    for(var gy=40;gy<1120;gy+=40) s+='<line x1="40" y1="'+gy+'" x2="1760" y2="'+gy+'" stroke="#152a40" stroke-width="0.6"/>';
+
+    s+=drawFG();
+    s+=drawPanel();
+    s+=drawOscilloscope();
+    s+=drawDMM(0, 20, 370);
+    s+=drawDMM(1, 190, 370);
+    s+=drawDMM(2, 1220, 430);
+    s+=drawDMM(3, 1390, 430);
+    s+=drawPSU(0, 20, 680);
+    s+=drawBench();
+    s+=drawPSU(1, 850, 680);
+    s+=drawSwitch();
+    s+=drawLiveInfo();
+    s+='<g id="wiresLayer">'+drawWiresInner()+'</g>';
+    s+='<g id="termsLayer">'+drawTermsInner()+'</g>';
+    s+='</svg>';
+    return s;
+  }
+
+  /* ═══════ UI ═══════ */
+  function render(){
+    var exp=state.exp, total=exp.steps.length;
+    var tabs = Object.keys(EXPERIMENTS).map(function(id){
+      var e=EXPERIMENTS[id];
+      return '<a href="lab.html?id='+id+'" class="lab-tab'+(id===expId?' active':'')+'"><b>'+e.title+'</b><small>'+e.en+'</small></a>';
+    }).join('');
+
+    app.innerHTML =
+      '<div class="lab-wrap">'+
+        '<div class="lab-tabs">'+tabs+'</div>'+
+        '<div class="lab-header">'+
+          '<h1>🔬 '+exp.title+' <span class="lab-badge">'+exp.en+'</span></h1>'+
+          '<p>'+exp.desc+'</p>'+
+          '<div class="lab-stats">'+
+            '<div class="lab-stat"><span>🏆 XP</span><b id="labXP">'+state.xp+'</b></div>'+
+            '<div class="lab-stat"><span>📋 الخطوات</span><b id="labSteps">'+state.stepIndex+'/'+total+'</b></div>'+
+            '<div class="lab-stat"><span>💡 انخفاض</span><b>'+exp.vdrop+' V</b></div>'+
+          '</div>'+
+        '</div>'+
+        '<div class="lab-container">'+
+          '<div class="lab-board-area">'+
+            '<div class="lab-toolbar">'+
+              '<button id="zoomInBtn">🔍+</button>'+
+              '<button id="zoomOutBtn">🔍−</button>'+
+              '<button id="zoomResetBtn">⤢ ملء</button>'+
+              '<button id="labUndoBtn" style="margin-right:auto">↶ تراجع</button>'+
+              '<button id="labResetBtn">↺ إعادة</button>'+
+            '</div>'+
+            '<div class="lab-board-wrap" id="boardArea">'+buildBoard()+'</div>'+
+            '<div class="lab-board-hint" id="labHint">👆 اضغط طرفاً · ⚙️ اضغط مقابض الأوسيلوسكوب لتغيير V/DIV · T/DIV · POS · TRIG</div>'+
+          '</div>'+
+          '<aside class="lab-guide">'+
+            '<h3>📋 خطوات التوصيل</h3>'+
+            '<div class="device-legend">'+
+              '<h4>🔎 الأجهزة في اللوحة</h4>'+
+              '<div class="legend-list">'+
+                '<span class="legend-item"><i>⚡</i> مولّد الإشارة</span>'+
+                '<span class="legend-item"><i>📺</i> أوسيلوسكوب</span>'+
+                '<span class="legend-item"><i>🔍</i> أفوميتر محمول</span>'+
+                '<span class="legend-item"><i>📊</i> أفوميتر مكتبي</span>'+
+                '<span class="legend-item"><i>🔋</i> باور سبلاي</span>'+
+                '<span class="legend-item"><i>🔌</i> لوحة العناصر</span>'+
+              '</div>'+
+            '</div>'+
+            '<div class="lab-welcome" id="labWelcome">'+
+              '<span>🧪 مرحباً بك في المختبر — اتبع الخطوات، وصّل الأسلاك، وشاهد النتيجة.</span>'+
+              '<button id="closeWelcome">✕</button>'+
+            '</div>'+
+            '<ol class="lab-steps-list" id="labStepList">'+
+              exp.steps.map(function(st,i){
+                var cls = i<state.stepIndex?'done':(i===state.stepIndex?'current':'');
+                return '<li class="'+cls+'" data-step="'+i+'"><b>'+(i+1)+'.</b> '+st.desc+'<span class="step-check">'+(i<state.stepIndex?'✓':'')+'</span></li>';
+              }).join('')+
+            '</ol>'+
+            '<div class="step-explain" id="stepExplain"></div>'+
+            '<button class="next-step-btn" id="nextStepBtn">👆 أظهر الطرف التالي</button>'+
+            '<div class="lab-readouts">'+
+              '<h4>📊 القراءات الحيّة</h4>'+
+              '<div class="lab-meters">'+
+                '<div class="lab-meter"><small>Vp(in)</small><b id="mIn">—</b></div>'+
+                '<div class="lab-meter"><small>Vp(out)</small><b id="mOut">—</b></div>'+
+                '<div class="lab-meter"><small>Vrms</small><b id="mRms">—</b></div>'+
+                '<div class="lab-meter"><small>Vdc</small><b id="mDc">—</b></div>'+
+                '<div class="lab-meter"><small>Ripple</small><b id="mRip">—</b></div>'+
+                '<div class="lab-meter"><small>I_peak</small><b id="mIp">—</b></div>'+
+                '<div class="lab-meter"><small>I_dc</small><b id="mIdc">—</b></div>'+
+                '<div class="lab-meter"><small>P (avg)</small><b id="mP">—</b></div>'+
+                '<div class="lab-meter"><small>P (peak)</small><b id="mPp">—</b></div>'+
+              '</div>'+
+            '</div>'+
+            '<div class="lab-controls">'+
+              '<h4>⚡ إعدادات المولّد</h4>'+
+              '<label>التردد <input type="range" id="labFreq" min="100" max="2000" step="100" value="'+state.f+'"> <span id="labFreqVal">'+(state.f/1000).toFixed(2)+' kHz</span></label>'+
+              '<label>السعة <input type="range" id="labAmp" min="1" max="10" step="0.5" value="'+state.vp+'"> <span id="labAmpVal">'+state.vp.toFixed(1)+' Vp</span></label>'+
+              '<button class="lab-toggle" id="labCapBtn">⚪ مكثف 100µF مفصول</button>'+
+            '</div>'+
+          '</aside>'+
+        '</div>'+
+      '</div>';
+
+    var tooltip = document.createElement('div');
+    tooltip.id = 'labTooltip';
+    tooltip.className = 'lab-tooltip';
+    document.body.appendChild(tooltip);
+
+    bindEvents();
+    updateLivePanel();
+    updateStepExplain();
+    recalc();
+  }
+
+  function bindBoardEvents(){
+    var boardArea = document.getElementById('boardArea');
+    if(!boardArea) return;
+    boardArea.addEventListener('click', function(e){
+      // Scope knobs
+      var knob = e.target.closest('.lab-knob');
+      if (knob){
+        e.stopPropagation();
+        var which = knob.dataset.knob;
+        if (which==='vdiv'){
+          state.sc.vdiv = (state.sc.vdiv + 1) % VDIV_STEPS.length;
+        } else if (which==='tdiv'){
+          state.sc.tdiv = (state.sc.tdiv + 1) % TDIV_STEPS.length;
+        } else if (which==='pos'){
+          state.sc.pos = state.sc.pos + 0.5;
+          if (state.sc.pos > 2.5) state.sc.pos = -2.5;
+        } else if (which==='trig'){
+          state.sc.trig = state.sc.trig + 0.5;
+          if (state.sc.trig > 2.5) state.sc.trig = -2.5;
+        }
+        refreshBoard();
+        return;
+      }
+      // Terminals
+      var el = e.target.closest('.lab-term');
+      if (el) handleTermClick(el.dataset.tid);
+    });
+    boardArea.addEventListener('mousemove', function(e){
+      var el = e.target.closest('.lab-term');
+      var tt = document.getElementById('labTooltip');
+      if (!el || !tt){ if(tt) tt.classList.remove('show'); return; }
+      var t = TERMS[el.dataset.tid];
+      if (!t) return;
+      tt.innerHTML = '<b>'+t.label+'</b>' +
+        '<div class="tt-role">'+t.role+'</div>' +
+        (t.hint ? '<div class="tt-hint">'+t.hint+'</div>' : '');
+      var x = e.clientX + 14, y = e.clientY + 14;
+      if (x + 250 > window.innerWidth) x = e.clientX - 260;
+      if (y + 100 > window.innerHeight) y = e.clientY - 120;
+      tt.style.left = x + 'px';
+      tt.style.top = y + 'px';
+      tt.classList.add('show');
+    });
+    boardArea.addEventListener('mouseleave', function(){
+      var tt = document.getElementById('labTooltip');
+      if (tt) tt.classList.remove('show');
+    });
+  }
+
+  function bindEvents(){
+    bindBoardEvents();
+    var freq=document.getElementById('labFreq');
+    if(freq) freq.addEventListener('input', function(){
+      state.f=parseInt(this.value,10);
+      document.getElementById('labFreqVal').textContent=(state.f/1000).toFixed(2)+' kHz';
+      var el=document.getElementById('fgFreqDisp'); if(el) el.textContent=(state.f/1000).toFixed(2);
+      recalc();
+    });
+    var amp=document.getElementById('labAmp');
+    if(amp) amp.addEventListener('input', function(){
+      state.vp=parseFloat(this.value);
+      document.getElementById('labAmpVal').textContent=state.vp.toFixed(1)+' Vp';
+      var el=document.getElementById('fgAmpDisp'); if(el) el.textContent=state.vp.toFixed(1);
+      recalc();
+    });
+    var cap=document.getElementById('labCapBtn');
+    if(cap) cap.addEventListener('click', function(){
+      state.hasCap=!state.hasCap;
+      this.classList.toggle('active', state.hasCap);
+      this.textContent = state.hasCap ? '🟢 مكثف 100µF متصل' : '⚪ مكثف 100µF مفصول';
+      recalc();
+    });
+    var closeWelcome=document.getElementById('closeWelcome');
+    if(closeWelcome) closeWelcome.onclick=function(){
+      var w=document.getElementById('labWelcome'); if(w) w.style.display='none';
+    };
+    var nextStepBtn=document.getElementById('nextStepBtn');
+    if(nextStepBtn) nextStepBtn.onclick=function(){
+      var exp=state.exp;
+      if(state.stepIndex>=exp.steps.length){ toast('✅ الدائرة مكتملة!'); return; }
+      var step=exp.steps[state.stepIndex];
+      // pulse target terminals
+      document.querySelectorAll('.lab-term').forEach(function(el){
+        if(el.dataset.tid===step.from || el.dataset.tid===step.to){
+          el.classList.add('target-pulse');
+          setTimeout(function(){ el.classList.remove('target-pulse'); }, 2500);
+        }
+      });
+      updateHint('👆 الطرفان المطلوبان يضيئان الآن: '+step.from+' ← '+step.to);
+    };
+    var zi=document.getElementById('zoomInBtn'), zo=document.getElementById('zoomOutBtn'), zr=document.getElementById('zoomResetBtn');
+    if(zi) zi.onclick=function(){ state.zoom=Math.min(1.8, state.zoom+0.15); applyZoom(); };
+    if(zo) zo.onclick=function(){ state.zoom=Math.max(0.8, state.zoom-0.15); applyZoom(); };
+    if(zr) zr.onclick=function(){ state.zoom=1; applyZoom(); };
+    var undo=document.getElementById('labUndoBtn');
+    if(undo) undo.onclick=function(){
+      if(state.wires.length){
+        state.wires.pop();
+        if(state.stepIndex>0) state.stepIndex--;
+        state.pending=null;
+        refreshWires(); refreshTerms(); updateStepsUI(); updateLivePanel(); updateStepExplain(); recalc();
+      }
+    };
+    var reset=document.getElementById('labResetBtn');
+    if(reset) reset.onclick=function(){
+      state.wires=[]; state.pending=null; state.stepIndex=0;
+      refreshWires(); refreshTerms(); updateStepsUI(); updateLivePanel(); updateStepExplain(); recalc();
+    };
+  }
+  function applyZoom(){
+    var svg=document.getElementById('boardSvg');
+    if(svg) svg.style.transform='scale('+state.zoom+')';
+    var area=document.getElementById('boardArea');
+    if(area) area.style.overflow = state.zoom>1 ? 'auto' : 'hidden';
+  }
+  function refreshBoard(){
+    var area=document.getElementById('boardArea');
+    if(!area) return;
+    area.innerHTML = buildBoard();
+    bindBoardEvents();
+    updateScopeWave();
+  }
+
+  function handleTermClick(tid){
+    if(!state.pending){
+      state.pending=tid;
+      var _t = TERMS[tid]; updateHint('✓ ' + (_t ? (_t.label + ' — ' + _t.role) : tid) + ' · اختر الطرف الثاني');
+      refreshTerms(); return;
+    }
+    if(state.pending===tid){
+      state.pending=null;
+      updateHint('أُلغي التحديد'); refreshTerms(); return;
+    }
+    var exp=state.exp, step=exp.steps[state.stepIndex];
+    var from=state.pending, to=tid;
+    var match = step && ((step.from===from&&step.to===to)||(step.from===to&&step.to===from));
+    state.wires.push({ from:from, to:to, valid:!!match });
+    state.pending=null;
+    if(match){
+      state.stepIndex++;
+      updateHint('✅ توصيل صحيح! اضغط على الخطوة التالية في القائمة');
+      if(state.stepIndex===exp.steps.length){
+        state.xp+=100; saveXP();
+        setTimeout(function(){ toast('🎉 اكتملت الدائرة! +100 XP — شاهد الموجة على CRT'); }, 300);
+      } else {
+        state.xp+=10; saveXP();
+      }
+    } else {
+      updateHint('❌ توصيل خاطئ — قد يسبب قصراً');
+    }
+    refreshWires(); refreshTerms(); updateStepsUI(); updateLivePanel(); updateStepExplain(); updateXP();
+    recalc();
+  }
+
+  function refreshWires(){
+    var layer=document.getElementById('wiresLayer');
+    if(layer) layer.innerHTML=drawWiresInner();
+  }
+  function refreshTerms(){
+    var layer=document.getElementById('termsLayer');
+    if(layer) layer.innerHTML=drawTermsInner();
+  }
+  function updateHint(msg){ var h=document.getElementById('labHint'); if(h) h.textContent=msg; }
+  function updateXP(){ var e=document.getElementById('labXP'); if(e) e.textContent=state.xp; }
+  function updateStepsUI(){
+    var e=document.getElementById('labSteps');
+    if(e) e.textContent=state.stepIndex+'/'+state.exp.steps.length;
+    document.querySelectorAll('#labStepList li').forEach(function(li){
+      var i=parseInt(li.dataset.step,10);
+      li.classList.toggle('done', i<state.stepIndex);
+      li.classList.toggle('current', i===state.stepIndex);
+      var c=li.querySelector('.step-check'); if(c) c.textContent = i<state.stepIndex ? '✓' : '';
+    });
+  }
+  function updateStepExplain(){
+    var el = document.getElementById('stepExplain');
+    if(!el) return;
+    var exp = state.exp;
+    if(state.stepIndex >= exp.steps.length){
+      var m = state.metrics;
+      el.innerHTML =
+        '<div class="se-done">' +
+          '<div class="se-title">🎉 الدائرة مكتملة!</div>' +
+          '<div class="se-why">التيار يتدفق الآن عبر الدائرة. راقب الموجة على الأوسيلوسكوب والقراءات على الأفوميترات.</div>' +
+          '<div class="se-benefit"><b>💡 الاكتشاف:</b> قارن بين Vp(in) و Vp(out) — الفرق هو انخفاض الدايود (' + exp.vdrop + 'V × عدد الدايودات في المسار).</div>' +
+        '</div>';
+      return;
+    }
+    var step = exp.steps[state.stepIndex];
+    if(!step){ el.innerHTML=''; return; }
+    el.innerHTML =
+      '<div class="se-head"><span class="se-badge">الخطوة '+(state.stepIndex+1)+'</span><span class="se-arrow">→</span></div>' +
+      '<div class="se-desc">'+step.desc+'</div>' +
+      '<div class="se-section"><div class="se-title">🧠 لماذا؟</div><div class="se-why">'+step.why+'</div></div>' +
+      '<div class="se-section"><div class="se-title">💡 الفائدة</div><div class="se-benefit">'+step.benefit+'</div></div>' +
+      (step.formula ? '<div class="se-formula"><code>'+step.formula+'</code></div>' : '');
+  }
+  function updateLivePanel(){
+    var exp=state.exp;
+    var complete = state.stepIndex===exp.steps.length;
+    var ls=document.getElementById('liveStatus'), lst=document.getElementById('liveStep'), lc=document.getElementById('liveCurrent');
+    if(ls){
+      if(complete){ ls.textContent='✅ الدائرة مكتملة — التيار يتدفق!'; ls.setAttribute('fill','#4ade80'); }
+      else { ls.textContent='⏳ غير مكتملة ('+state.stepIndex+'/'+exp.steps.length+')'; ls.setAttribute('fill','#fbbf24'); }
+    }
+    if(lst){
+      if(complete) lst.textContent='راقب: '+exp.vdrop+'V انخفاض · تردد خرج '+(expId==='half-wave'?'1×':'2×')+' الدخل';
+      else lst.textContent='الخطوة '+(state.stepIndex+1)+': '+exp.steps[state.stepIndex].desc;
+    }
+    if(lc){
+      if(state.metrics){
+        lc.textContent='التيار: '+(state.metrics.idc*1000).toFixed(2)+' mA · القدرة: '+(state.metrics.pAvg*1000).toFixed(1)+' mW';
+      } else {
+        lc.textContent='التيار: — · القدرة: —';
+      }
+    }
+  }
+
+  function recalc(){
+    var exp=state.exp;
+    if(state.stepIndex===exp.steps.length){
+      var res=simulate(expId, state.f, state.vp, state.hasCap, state.c, state.rLoad);
+      state.samples=res.samples; state.metrics=res.metrics;
+      updateScopeWave(); drawMeters();
+    } else {
+      state.samples=null; state.metrics=null;
+      drawScope(); drawMeters();
+    }
+    updateLivePanel();
+  }
+
+  function updateScopeWave(){
+    var path=document.getElementById('scopeWave');
+    var pathIn=document.getElementById('scopeWaveIn');
+    var txtV=document.getElementById('scTxtVdiv');
+    var txtT=document.getElementById('scTxtTdiv');
+    if(!path) return;
+
+    var exp=state.exp;
+    var complete = state.stepIndex === exp.steps.length;
+
+    // Always update DIV text overlays
+    if(txtV) txtV.textContent = 'V/DIV ' + fmtV(VDIV_STEPS[state.sc.vdiv]);
+    if(txtT) txtT.textContent = 'T/DIV ' + fmtT(TDIV_STEPS[state.sc.tdiv]);
+
+    if(!complete || !state.samples){
+      path.setAttribute('d','');
+      if(pathIn) pathIn.setAttribute('d','');
+      var trigLed=document.getElementById('scTrigLed');
+      if(trigLed) trigLed.setAttribute('fill','#3a3a2a');
+      return;
+    }
+
+    var trigLed=document.getElementById('scTrigLed');
+    if(trigLed) trigLed.setAttribute('fill','#fbbf24');
+
+    var sx=1246, sy=106, sw=342, sh=232;
+    var vdiv = VDIV_STEPS[state.sc.vdiv];
+    var tdiv = TDIV_STEPS[state.sc.tdiv];
+    var totalT = tdiv * 10;
+    var yScale = (sh / 8) / vdiv;
+    var centerY = sy + sh/2 + state.sc.pos * (sh/8);
+
+    var f = state.f, vp = state.vp, vdrop = exp.vdrop;
+
+    var voutAt;
+    if(state.hasCap && state.samples){
+      var samplesRef = state.samples;
+      var spanT = 2 / f;
+      voutAt = function(t){
+        var tMod = t % spanT;
+        if (tMod < 0) tMod += spanT;
+        var idx = (tMod / spanT) * samplesRef.length;
+        idx = Math.max(0, Math.min(samplesRef.length-1, idx));
+        var i0 = Math.floor(idx);
+        var i1 = Math.min(i0+1, samplesRef.length-1);
+        var frac = idx - i0;
+        return samplesRef[i0].vout + (samplesRef[i1].vout - samplesRef[i0].vout) * frac;
+      };
+    } else {
+      voutAt = function(t){
+        var vin = vp * Math.sin(2*Math.PI*f*t);
+        if(expId==='half-wave') return Math.max(0, vin - vdrop);
+        return Math.max(0, Math.abs(vin) - vdrop);
+      };
+    }
+
+    var d='', d2='';
+    for(var i=0; i<=sw; i+=2){
+      var t = (i/sw) * totalT;
+      var x = sx + i;
+      var yOut = centerY - voutAt(t) * yScale;
+      var yIn  = centerY - (vp * Math.sin(2*Math.PI*f*t)) * yScale;
+      d  += (i===0?'M ':'L ')+x.toFixed(1)+' '+yOut.toFixed(1)+' ';
+      d2 += (i===0?'M ':'L ')+x.toFixed(1)+' '+yIn.toFixed(1)+' ';
+    }
+    path.setAttribute('d', d);
+    if(pathIn) pathIn.setAttribute('d', d2);
+  }
+
+  function drawMeters(){
+    var m=state.metrics;
+    if(!m){
+      ['mIn','mOut','mRms','mDc','mRip','mIp','mIdc','mP','mPp'].forEach(function(id){ var e=document.getElementById(id); if(e) e.textContent='—'; });
+      return;
+    }
+    document.getElementById('mIn').textContent=m.vpIn.toFixed(2)+' V';
+    document.getElementById('mOut').textContent=m.vpOut.toFixed(2)+' V';
+    document.getElementById('mRms').textContent=m.vrms.toFixed(2)+' V';
+    document.getElementById('mDc').textContent=m.vdc.toFixed(2)+' V';
+    document.getElementById('mRip').textContent = state.hasCap ? m.ripple.toFixed(3)+' V' : '—';
+    document.getElementById('mIp').textContent=(m.ipPeak*1000).toFixed(2)+' mA';
+    document.getElementById('mIdc').textContent=(m.idc*1000).toFixed(2)+' mA';
+    document.getElementById('mP').textContent=(m.pAvg*1000).toFixed(1)+' mW';
+    document.getElementById('mPp').textContent=(m.pPeak*1000).toFixed(1)+' mW';
+    for(var i=0;i<4;i++){
+      var el=document.getElementById('dmm'+i);
+      if(el) el.textContent = (i===0?m.vpIn:i===1?m.vpOut:i===2?m.vdc:m.vrms).toFixed(2);
+    }
+    var bd=document.getElementById('benchDisp'); if(bd) bd.textContent=m.vdc.toFixed(3);
+    var p0v=document.getElementById('psu0V'); if(p0v) p0v.textContent=m.vpIn.toFixed(1);
+    var p1v=document.getElementById('psu1V'); if(p1v) p1v.textContent=m.vdc.toFixed(1);
+    var p0a=document.getElementById('psu0A'); if(p0a) p0a.textContent=(m.idc*1000).toFixed(1);
+    var p1a=document.getElementById('psu1A'); if(p1a) p1a.textContent=(m.idc*1000).toFixed(1);
+    updateScopeWave();
+  }
+
+  function toast(msg){
+    var t=document.createElement('div'); t.className='lab-toast'; t.textContent=msg;
+    document.body.appendChild(t);
+    requestAnimationFrame(function(){ t.classList.add('show'); });
+    setTimeout(function(){ t.classList.remove('show'); setTimeout(function(){ t.remove(); }, 300); }, 3200);
+  }
+
+  loadXP();
+  state.exp = EXPERIMENTS[expId] || EXPERIMENTS['half-wave'];
+  render();
+})();
