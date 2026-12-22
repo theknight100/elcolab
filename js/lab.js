@@ -717,6 +717,7 @@
       if (knob){
         e.stopPropagation();
         var which = knob.dataset.knob;
+        if(window.LabSound) window.LabSound.click();
         if (which==='vdiv'){
           state.sc.vdiv = (state.sc.vdiv + 1) % VDIV_STEPS.length;
         } else if (which==='tdiv'){
@@ -834,6 +835,7 @@
   function handleTermClick(tid){
     if(!state.pending){
       state.pending=tid;
+      if(window.LabSound) window.LabSound.click();
       var _t = TERMS[tid]; updateHint('✓ ' + (_t ? (_t.label + ' — ' + _t.role) : tid) + ' · اختر الطرف الثاني');
       refreshTerms(); return;
     }
@@ -849,14 +851,24 @@
     if(match){
       state.stepIndex++;
       updateHint('✅ توصيل صحيح! اضغط على الخطوة التالية في القائمة');
+      if(window.LabSound) window.LabSound.connect();
+      if(window.LabAchievements) window.LabAchievements.unlock('first-wire');
       if(state.stepIndex===exp.steps.length){
         state.xp+=100; saveXP();
         setTimeout(function(){ toast('🎉 اكتملت الدائرة! +100 XP — شاهد الموجة على CRT'); }, 300);
+        if(window.LabSound) window.LabSound.success();
+        if(window.LabAchievements){
+          if(expId==='half-wave') window.LabAchievements.unlock('half-wave');
+          else if(expId==='full-wave') window.LabAchievements.unlock('full-wave');
+          else if(expId==='bridge') window.LabAchievements.unlock('bridge');
+          window.LabAchievements.checkAll();
+        }
       } else {
         state.xp+=10; saveXP();
       }
     } else {
       updateHint('❌ توصيل خاطئ — قد يسبب قصراً');
+      if(window.LabSound) window.LabSound.error();
     }
     refreshWires(); refreshTerms(); updateStepsUI(); updateLivePanel(); updateStepExplain(); updateXP();
     recalc();

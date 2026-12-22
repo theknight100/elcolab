@@ -116,6 +116,7 @@ function initDevice(){
   }
   document.title = d.name + ' — مختبر الإلكترونيك';
   trackEvent('device_view', {id: d.id, name: d.name});
+  if(window.LabAchievements) window.LabAchievements.markDeviceVisited(d.id);
 
   const hasVariants = d.variants && d.variants.length > 0;
   const activeVariant = hasVariants ? d.variants[0] : null;
@@ -275,6 +276,7 @@ function initQuiz(quiz, deviceId){
         const msg = pct >= 80 ? '🎉 ممتاز' : pct >= 50 ? '👍 مقبول' : '📖 راجع الجهاز';
         box.innerHTML = '<div class="quiz-score ' + cls + '">' + msg + ' — ' + correct + ' من ' + quiz.length + ' (' + pct + '%)</div>';
         trackEvent('quiz_complete', {deviceId, correct, total: quiz.length});
+        if(correct === quiz.length && window.LabAchievements) window.LabAchievements.unlock('quiz-master');
       }
     };
   });
@@ -337,6 +339,7 @@ function renderSafetyQuiz(app, s){
         (!chosen.correct && correctIdx >= 0 ? '<div class="explain" style="border-inline-start-color:var(--success)"><b>التصرف الصحيح:</b> ' + escapeHTML(s.options[correctIdx].text) + '</div>' : '') +
         '<div class="form-actions"><button class="btn primary" onclick="location.reload()">🔄 أعد المحاولة</button><a class="btn" href="safety.html">🔙 بقية السيناريوهات</a></div>';
       trackEvent('safety_answer', {id: s.id, correct: chosen.correct});
+      if(chosen.correct && window.LabAchievements) window.LabAchievements.unlock('safety-aware');
     };
   });
 }

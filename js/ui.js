@@ -13,6 +13,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const isGuide = path.includes('guide');
     const isSafety = path.includes('safety');
   const isLab = path.includes('lab');
+  const isProgress = path.includes('progress');
+    const isProgress = path.includes('progress');
     const isAdmin = path.includes('admin');
 
     dropdownWrap.innerHTML = `
@@ -22,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <a href="guide.html" class="${isGuide ? 'active' : ''}">📖 الدليل السريع</a>
         <a href="safety.html" class="${isSafety ? 'active' : ''}">🛡️ السلامة</a>
         <a href="lab.html" class="${isLab ? 'active' : ''}">🔬 تجارب المختبر</a>
+        <a href="progress.html" class="${isProgress ? 'active' : ''}">🏆 إنجازاتي</a>
         <a href="admin.html" class="${isAdmin ? 'active' : ''}">⚙️ الإدارة</a>
       </div>
     `;
@@ -82,6 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const isGuide = path.includes('guide');
   const isSafety = path.includes('safety');
   const isLab = path.includes('lab');
+  const isProgress = path.includes('progress');
   
   bottomNav.innerHTML = `
     <a href="index.html" class="${isHome ? 'active' : ''}">
@@ -99,6 +103,10 @@ document.addEventListener('DOMContentLoaded', () => {
     <a href="lab.html" class="${isLab ? 'active' : ''}">
       <span class="icon">🔬</span>
       <span class="text">تجارب</span>
+    </a>
+    <a href="progress.html" class="${isProgress ? 'active' : ''}">
+      <span class="icon">🏆</span>
+      <span class="text">إنجازاتي</span>
     </a>
   `;
   document.body.appendChild(bottomNav);
