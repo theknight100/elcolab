@@ -321,7 +321,6 @@
     var x=20,y=60,w=330,h=260,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#creamMetal)" stroke="#6b5e3a" stroke-width="2"/></g>';
     s+=screw(x+12,y+12)+screw(x+w-12,y+12)+screw(x+12,y+h-12)+screw(x+w-12,y+h-12);
-    s+=drawDeviceBadge(x+w/2, y, '⚡', 'مولّد الإشارة', '#f59e0b');
     s+='<rect x="'+(x+26)+'" y="'+(y+10)+'" width="76" height="20" rx="3" fill="#c4141c"/>';
     s+='<text x="'+(x+64)+'" y="'+(y+24)+'" font-size="12" font-weight="900" fill="#fff" text-anchor="middle">VICTOR</text>';
     s+='<text x="'+(x+w-26)+'" y="'+(y+24)+'" font-size="9" font-weight="700" font-style="italic" fill="#4a3a1a" text-anchor="end">VC2002 FUNCTION GEN</text>';
@@ -345,16 +344,89 @@
     return s;
   }
 
-  function drawPanel(){
+    function drawPanel(){
     var x=380,y=55,w=820,h=530,s='';
+    // Wood frame
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="12" fill="url(#wood)" stroke="#2a1810" stroke-width="2.5"/></g>';
+    // White interior
     s+='<rect x="'+(x+14)+'" y="'+(y+14)+'" width="'+(w-28)+'" height="'+(h-28)+'" rx="6" fill="#f7f5f0" stroke="#b9a58c" stroke-width="1.5"/>';
-    s+=drawDeviceBadge(x+w/2, y, '🔌', 'لوحة العناصر', '#16a34a');
-    [[x+28,y+28],[x+w-28,y+28],[x+28,y+h-28],[x+w-28,y+h-28]].forEach(function(p){
-      s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="#d6cfc2" stroke="#9a8f7a"/>';
+    // Corner mounting holes
+    [[x+28,y+28],[x+w-28,y+28],[x+28,y+h-28],[x+w-28,y+h-28]].forEach(function(pp){
+      s+='<circle cx="'+pp[0]+'" cy="'+pp[1]+'" r="4" fill="#d6cfc2" stroke="#9a8f7a"/>';
     });
+    // Board 4 tab
     s+='<rect x="'+(x+w/2-60)+'" y="'+(y-12)+'" width="120" height="24" rx="4" fill="#1f6fd0" stroke="#0f3f80"/>';
     s+='<text x="'+(x+w/2)+'" y="'+(y+5)+'" font-size="14" font-weight="900" fill="#fff" text-anchor="middle">Board 4</text>';
+    
+    // ═══ DECORATIVE PCB (subtle gray silkscreen) ═══
+    var dk = '#64748b', dkf = '#cbd5e1';
+    
+    // Small transformer icon (top-center)
+    var tx = x+460, ty = y+40;
+    s+='<path d="M'+(tx-20)+' '+ty+' H'+(tx-5)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+    for(var tti=0;tti<3;tti++) s+='<path d="M'+(tx-5)+' '+(ty+tti*12)+' a5 6 0 0 1 0 12" fill="none" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<line x1="'+(tx+2)+'" y1="'+(ty-2)+'" x2="'+(tx+2)+'" y2="'+(ty+42)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<line x1="'+(tx+6)+'" y1="'+(ty-2)+'" x2="'+(tx+6)+'" y2="'+(ty+42)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+    for(var tti2=0;tti2<3;tti2++) s+='<path d="M'+(tx+12)+' '+(ty+tti2*12)+' a5 6 0 0 0 0 12" fill="none" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<text x="'+(tx-15)+'" y="'+(ty+22)+'" font-size="7" fill="'+dk+'" font-weight="700" transform="rotate(-90 '+(tx-15)+' '+(ty+22)+')">220V</text>';
+    s+='<text x="'+(tx+30)+'" y="'+(ty+22)+'" font-size="7" fill="'+dk+'" font-weight="700">6-0-6V</text>';
+    
+    // Bridge rectifier diamond (top-right)
+    var bx = x+700, by = y+85;
+    s+='<path d="M'+bx+' '+(by-20)+' L'+(bx+22)+' '+by+' L'+bx+' '+(by+20)+' L'+(bx-22)+' '+by+' Z" fill="none" stroke="'+dk+'" stroke-width="2"/>';
+    s+='<circle cx="'+bx+'" cy="'+(by-14)+'" r="4" fill="'+dkf+'" stroke="'+dk+'"/>';
+    s+='<circle cx="'+(bx+15)+'" cy="'+by+'" r="4" fill="'+dkf+'" stroke="'+dk+'"/>';
+    s+='<circle cx="'+bx+'" cy="'+(by+14)+'" r="4" fill="'+dkf+'" stroke="'+dk+'"/>';
+    s+='<circle cx="'+(bx-15)+'" cy="'+by+'" r="4" fill="'+dkf+'" stroke="'+dk+'"/>';
+    s+='<text x="'+bx+'" y="'+(by+40)+'" font-size="7" fill="'+dk+'" font-weight="700" text-anchor="middle">Bridge</text>';
+    
+    // Connection strip dots (top-right, next to bridge)
+    for(var si=0;si<3;si++) for(var sj=0;sj<3;sj++)
+      s+='<circle cx="'+(x+770+si*18)+'" cy="'+(y+70+sj*18)+'" r="2.8" fill="'+dkf+'" stroke="'+dk+'" stroke-width="0.7"/>';
+    
+    // Resistor bank (right column, 6 resistors with values)
+    var rbY = [y+180, y+225, y+270, y+315, y+360, y+405];
+    var rbVals = ['10Ω','47Ω','100Ω','220Ω','470Ω','1kΩ'];
+    for(var ri=0;ri<6;ri++){
+      var ry = rbY[ri];
+      s+='<line x1="'+(x+620)+'" y1="'+ry+'" x2="'+(x+645)+'" y2="'+ry+'" stroke="'+dk+'" stroke-width="1.5"/>';
+      s+='<rect x="'+(x+645)+'" y="'+(ry-5)+'" width="30" height="10" rx="2" fill="'+dkf+'" stroke="'+dk+'" stroke-width="0.8"/>';
+      s+='<line x1="'+(x+675)+'" y1="'+ry+'" x2="'+(x+700)+'" y2="'+ry+'" stroke="'+dk+'" stroke-width="1.5"/>';
+      s+='<text x="'+(x+706)+'" y="'+(ry+3)+'" font-size="7" fill="'+dk+'" font-weight="700">'+rbVals[ri]+'</text>';
+    }
+    
+    // Cap bank (bottom-right, 3 caps)
+    var cbY = y+450;
+    var cbX = [x+650, x+700, x+750];
+    var cbVals = ['10µF','47µF','100µF'];
+    for(var ci=0;ci<3;ci++){
+      var cxx = cbX[ci];
+      s+='<line x1="'+cxx+'" y1="'+cbY+'" x2="'+cxx+'" y2="'+(cbY+12)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+      s+='<line x1="'+(cxx-7)+'" y1="'+(cbY+12)+'" x2="'+(cxx+7)+'" y2="'+(cbY+12)+'" stroke="'+dk+'" stroke-width="1.8"/>';
+      s+='<line x1="'+(cxx-7)+'" y1="'+(cbY+18)+'" x2="'+(cxx+7)+'" y2="'+(cbY+18)+'" stroke="'+dk+'" stroke-width="1.8"/>';
+      s+='<line x1="'+cxx+'" y1="'+(cbY+18)+'" x2="'+cxx+'" y2="'+(cbY+30)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+      s+='<text x="'+cxx+'" y="'+(cbY+44)+'" font-size="7" fill="'+dk+'" font-weight="700" text-anchor="middle">'+cbVals[ci]+'</text>';
+    }
+    
+    // 2 transistors (bottom-left, below D4)
+    var q1x = x+110, q1y = y+495;
+    s+='<circle cx="'+q1x+'" cy="'+q1y+'" r="14" fill="none" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<line x1="'+(q1x-7)+'" y1="'+q1y+'" x2="'+q1x+'" y2="'+q1y+'" stroke="'+dk+'" stroke-width="2"/>';
+    s+='<line x1="'+q1x+'" y1="'+(q1y-5)+'" x2="'+(q1x+9)+'" y2="'+(q1y-10)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<line x1="'+q1x+'" y1="'+(q1y+5)+'" x2="'+(q1x+9)+'" y2="'+(q1y+10)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<text x="'+q1x+'" y="'+(q1y+27)+'" font-size="7" fill="'+dk+'" font-weight="700" text-anchor="middle">NPN</text>';
+    var q2x = x+180, q2y = y+495;
+    s+='<circle cx="'+q2x+'" cy="'+q2y+'" r="14" fill="none" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<line x1="'+(q2x-7)+'" y1="'+q2y+'" x2="'+q2x+'" y2="'+q2y+'" stroke="'+dk+'" stroke-width="2"/>';
+    s+='<line x1="'+q2x+'" y1="'+(q2y-5)+'" x2="'+(q2x+9)+'" y2="'+(q2y-10)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<line x1="'+q2x+'" y1="'+(q2y+5)+'" x2="'+(q2x+9)+'" y2="'+(q2y+10)+'" stroke="'+dk+'" stroke-width="1.5"/>';
+    s+='<text x="'+q2x+'" y="'+(q2y+27)+'" font-size="7" fill="'+dk+'" font-weight="700" text-anchor="middle">PNP</text>';
+    
+    // Dashed decorative trace
+    s+='<path d="M'+(x+640)+' 180 H'+(x+700)+' V250 H'+(x+640)+'" fill="none" stroke="#d6cfc2" stroke-width="2" stroke-dasharray="3 3"/>';
+    
+    // ═══ INTERACTIVE COMPONENTS (prominent) ═══
+    // Diodes D1-D4
     var cyArr=[115,215,315,415];
     for(var i=0;i<4;i++){
       var cy=cyArr[i], dx=x+90, cx=dx+75;
@@ -363,25 +435,26 @@
       reg('D'+(i+1)+'_A', dx, cy, {kind:'panel', label:'A', role:'أنود الدايود D'+(i+1), hint:'مدخل التيار — الدايود يسمح بالمرور هنا فقط'});
       reg('D'+(i+1)+'_K', dx+150, cy, {kind:'panel', label:'K', role:'كاثود الدايود D'+(i+1), hint:'مخرج التيار — للديود اتجاه واحد'});
     }
+    // Resistor R1
     s+=resSym(x+330, x+620, 115);
     reg('R1_1', x+330, 115, {kind:'panel', label:'1', role:'طرف الحمل الأول', hint:'أحد طرفي المقاومة R1k'});
     reg('R1_2', x+620, 115, {kind:'panel', label:'2', role:'طرف الحمل الثاني', hint:'الطرف الآخر للمقاومة R1k'});
+    // Cap C1
     s+=capSym(x+475, 290);
     reg('C1_1', x+475, 260, {kind:'panel', label:'+', role:'القطب الموجب للمكثف', hint:'توازي مع الحمل — يقلّل التموّج'});
     reg('C1_2', x+475, 320, {kind:'panel', label:'−', role:'القطب السالب للمكثف', hint:'عادةً للأرضي'});
+    // GND
     s+=gndSym(x+475, 425);
     s+='<text x="'+(x+475)+'" y="'+(y+h-50)+'" font-size="13" font-weight="800" fill="#475569" text-anchor="middle">GND</text>';
     reg('GND', x+475, 425, {kind:'panel', label:'GND', role:'الأرضي المشترك', hint:'مرجع 0V لكل الدائرة — مسار العودة'});
-    s+='<path d="M'+(x+640)+' 180 H'+(x+750)+' V250 H'+(x+640)+'" fill="none" stroke="#d6cfc2" stroke-width="2" stroke-dasharray="3 3"/>';
+    // Red silkscreen
     s+='<text x="'+(x+w/2)+'" y="'+(y+h-10)+'" font-size="13" font-weight="800" fill="#c4141c" text-anchor="middle" direction="rtl">لوحة تجارب أساسيات الإلكترونيك — Board 4</text>';
     return s;
   }
-
   function drawDMM(idx, x, y){
     var w=150,h=270,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="18" fill="url(#holsterYellow)" stroke="#7a4900" stroke-width="2"/></g>';
     s+='<rect x="'+(x+9)+'" y="'+(y+9)+'" width="'+(w-18)+'" height="'+(h-18)+'" rx="12" fill="url(#darkPlastic)" stroke="#111" stroke-width="1.5"/>';
-    s+=drawDeviceBadge(x+w/2, y, '🔍', 'أفوميتر #'+(idx+1), '#f59e0b');
     s+='<text x="'+(x+w/2)+'" y="'+(y+28)+'" font-size="12" font-weight="900" font-style="italic" fill="#e33b2e" text-anchor="middle">VICTOR</text>';
     s+='<text x="'+(x+w/2)+'" y="'+(y+42)+'" font-size="8" font-weight="700" fill="#c9c4b4" text-anchor="middle">88A · DIGITAL MULTIMETER</text>';
     s+='<rect x="'+(x+14)+'" y="'+(y+50)+'" width="'+(w-28)+'" height="52" rx="4" fill="url(#lcdGreen)" stroke="#0a0f08" stroke-width="2"/>';
@@ -405,7 +478,6 @@
     var x=1220,y=60,w=560,h=320,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#scopeGrey)" stroke="#475047" stroke-width="2"/></g>';
     s+=screw(x+14,y+14)+screw(x+w-14,y+14)+screw(x+14,y+h-14)+screw(x+w-14,y+h-14);
-    s+=drawDeviceBadge(x+w/2, y, '📺', 'أوسيلوسكوب', '#3b82f6');
     s+='<text x="'+(x+30)+'" y="'+(y+28)+'" font-size="12" font-weight="900" fill="#1b4f9a">Ahl Al-Kawther · AOS-2020CH · 20MHz</text>';
     s+='<rect x="'+(x+22)+'" y="'+(y+42)+'" width="350" height="240" rx="8" fill="#050d08" stroke="#1e241f" stroke-width="3"/>';
     s+='<rect x="'+(x+26)+'" y="'+(y+46)+'" width="342" height="232" rx="4" fill="url(#crtBg)"/>';
@@ -437,7 +509,6 @@
     var w=310,h=390,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#psuSilver)" stroke="#4b5563" stroke-width="2"/></g>';
     s+=screw(x+12,y+12)+screw(x+w-12,y+12)+screw(x+12,y+h-12)+screw(x+w-12,y+h-12);
-    s+=drawDeviceBadge(x+w/2, y, '🔋', 'باور سبلاي #'+(idx+1), '#ef4444');
     s+='<rect x="'+(x+24)+'" y="'+(y+12)+'" width="140" height="20" rx="3" fill="#1e3a5f"/>';
     s+='<text x="'+(x+94)+'" y="'+(y+26)+'" font-size="10" font-weight="900" fill="#fff" text-anchor="middle">Ahl Al Kawther</text>';
     s+='<text x="'+(x+w-24)+'" y="'+(y+26)+'" font-size="12" font-weight="800" fill="#1c2228" text-anchor="end">TP-1305EC</text>';
@@ -464,7 +535,6 @@
     var x=350,y=660,w=470,h=420,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#creamMetal)" stroke="#5c4a2a" stroke-width="2.5"/></g>';
     s+=screw(x+14,y+14)+screw(x+w-14,y+14)+screw(x+14,y+h-14)+screw(x+w-14,y+h-14);
-    s+=drawDeviceBadge(x+w/2, y, '📊', 'أفوميتر مكتبي', '#8b5cf6');
     s+='<text x="'+(x+34)+'" y="'+(y+32)+'" font-size="15" font-weight="900" fill="#4a3a1a">VICTOR</text>';
     s+='<text x="'+(x+w-34)+'" y="'+(y+32)+'" font-size="11" font-weight="700" font-style="italic" fill="#4a3a1a" text-anchor="end">VC8045-II · 19999 COUNTS</text>';
     s+='<rect x="'+(x+26)+'" y="'+(y+48)+'" width="290" height="150" rx="6" fill="url(#lcdBench)" stroke="#2a3324" stroke-width="3"/>';
@@ -488,7 +558,6 @@
     var x=1550,y=440,w=230,h=270,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="12" fill="url(#darkPlastic)" stroke="#334155" stroke-width="2"/></g>';
     s+='<text x="'+(x+w/2)+'" y="'+(y+26)+'" font-size="12" font-weight="900" fill="#cbd5e1" text-anchor="middle">MAIN SWITCH</text>';
-    s+=drawDeviceBadge(x+w/2, y, '⏻', 'مفتاح المحوّلة', '#64748b');
     s+='<circle cx="'+(x+70)+'" cy="'+(y+85)+'" r="24" fill="#7a1414" stroke="#1a1a1a" stroke-width="2.5"/>';
     s+='<circle cx="'+(x+70)+'" cy="'+(y+85)+'" r="10" fill="#ff2a1a" opacity="0.4"/>';
     s+='<text x="'+(x+70)+'" y="'+(y+126)+'" font-size="11" font-weight="700" fill="#94a3b8" text-anchor="middle">C10</text>';
@@ -609,7 +678,6 @@
     s+=drawBench();
     s+=drawPSU(1, 850, 680);
     s+=drawSwitch();
-    s+=drawLiveInfo();
     s+='<g id="wiresLayer">'+drawWiresInner()+'</g>';
     s+='<g id="termsLayer">'+drawTermsInner()+'</g>';
     s+='</svg>';
