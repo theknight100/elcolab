@@ -506,17 +506,6 @@ function screw(x,y){
       '<line x1="'+(cx-15)+'" y1="'+(cy+15)+'" x2="'+(cx+15)+'" y2="'+(cy+15)+'" stroke="#cbd5e1" stroke-width="3"/>'+
       '<line x1="'+(cx-6)+'" y1="'+(cy+24)+'" x2="'+(cx+6)+'" y2="'+(cy+24)+'" stroke="#cbd5e1" stroke-width="3"/>';
   }
-    color = color || '#7c3aed';
-    var w = 40 + label.length*8;
-    var x = cx - w/2, y = topY - 34;
-    return '<g class="dev-badge">' +
-      '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="28" rx="14" fill="rgba(15,23,42,0.96)" stroke="'+color+'" stroke-width="1.5"/>' +
-      '<text x="'+(x+18)+'" y="'+(y+20)+'" font-size="16" text-anchor="middle">'+icon+'</text>' +
-      '<text x="'+(x+w/2+10)+'" y="'+(y+20)+'" font-size="13" font-weight="800" fill="#e2e8f0" text-anchor="middle">'+label+'</text>' +
-      '</g>';
-  }
-
-  /* ═══════ Device drawings ═══════ */
   function drawFG(){
     var x=20,y=60,w=330,h=260,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#creamMetal)" stroke="#6b5e3a" stroke-width="2"/></g>';
