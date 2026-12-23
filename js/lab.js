@@ -554,6 +554,91 @@ function screw(x,y){
       '<line x1="'+(cx-15)+'" y1="'+(cy+15)+'" x2="'+(cx+15)+'" y2="'+(cy+15)+'" stroke="#cbd5e1" stroke-width="3"/>'+
       '<line x1="'+(cx-6)+'" y1="'+(cy+24)+'" x2="'+(cx+6)+'" y2="'+(cy+24)+'" stroke="#cbd5e1" stroke-width="3"/>';
   }
+  
+  function updateStickyStep() {
+    var exp = state.exp; if (!exp) return;
+    var numEl = document.getElementById('stickyStepNum');
+    var textEl = document.getElementById('stickyStepText');
+    var actionEl = document.getElementById('stickyActionBtn');
+    var barEl = document.getElementById('stickyStep');
+    if (!numEl || !textEl || !actionEl) return;
+    if (state.stepIndex >= exp.steps.length) {
+      numEl.textContent = '✅';
+      textEl.textContent = 'الدائرة مكتملة — شاهد الموجة على الأوسيلوسكوب';
+      actionEl.textContent = '📺';
+      actionEl.onclick = function() { scrollToTerminal('SC_P', true); };
+      if (barEl) barEl.classList.add('done');
+      return;
+    }
+    var step = exp.steps[state.stepIndex];
+    numEl.textContent = (state.stepIndex + 1) + '/' + exp.steps.length;
+    textEl.textContent = step.desc;
+    actionEl.textContent = '👆';
+    actionEl.onclick = function() {
+      var sp = state.exp.steps[state.stepIndex];
+      if (sp) scrollToTerminal(sp.to, true);
+    };
+    if (barEl) barEl.classList.remove('done');
+  }
+
+  function scrollToTerminal(tid, smooth) {
+    if (!IS_TOUCH) return;
+    var term = TERMS[tid]; if (!term) return;
+    var wrap = document.querySelector('.lab-board-wrap');
+    var svg = document.getElementById('boardSvg');
+    if (!wrap || !svg) return;
+    requestAnimationFrame(function() {
+      var svgRect = svg.getBoundingClientRect();
+      if (svgRect.width === 0) return;
+      var viewScale = svgRect.width / 1800;
+      var targetX = term.x * viewScale - wrap.clientWidth / 2;
+      var targetY = term.y * viewScale - wrap.clientHeight / 2;
+      var maxX = Math.max(0, svgRect.width - wrap.clientWidth);
+      var maxY = Math.max(0, svgRect.height - wrap.clientHeight);
+      targetX = Math.max(0, Math.min(maxX, targetX));
+      targetY = Math.max(0, Math.min(maxY, targetY));
+      try { wrap.scrollTo({ left: targetX, top: targetY, behavior: smooth === false ? 'auto' : 'smooth' }); }
+      catch(e) { wrap.scrollLeft = targetX; wrap.scrollTop = targetY; }
+    });
+  }
+
+  function showCompletionBanner() {
+    var m = state.metrics; if (!m) return;
+    var existing = document.getElementById('completionBanner'); if (existing) existing.remove();
+    var banner = document.createElement('div');
+    banner.id = 'completionBanner';
+    banner.className = 'completion-banner';
+    banner.innerHTML =
+      '<div class="cb-icon">🎉</div>' +
+      '<div class="cb-content">' +
+        '<div class="cb-title">اكتملت الدائرة!</div>' +
+        '<div class="cb-detail">Vp(out) = ' + m.vpOut.toFixed(2) + 'V · Vdc = ' + m.vdc.toFixed(2) + 'V</div>' +
+      '</div>' +
+      '<div class="cb-actions">' +
+        '<button class="cb-btn" id="cbViewWave">📺 الموجة</button>' +
+        '<button class="cb-btn" id="cbDismiss">✕</button>' +
+      '</div>';
+    document.body.appendChild(banner);
+    requestAnimationFrame(function() { banner.classList.add('show'); });
+    setTimeout(function() {
+      var v = document.getElementById('cbViewWave');
+      if (v) v.onclick = function() {
+        scrollToTerminal('SC_P', true);
+        setTimeout(function() { banner.classList.remove('show'); setTimeout(function(){ banner.remove(); }, 350); }, 1600);
+      };
+      var d = document.getElementById('cbDismiss');
+      if (d) d.onclick = function() {
+        banner.classList.remove('show');
+        setTimeout(function(){ banner.remove(); }, 350);
+      };
+    }, 50);
+  }
+
+  function hideCompletionBanner() {
+    var e = document.getElementById('completionBanner');
+    if (e) { e.classList.remove('show'); setTimeout(function(){ e.remove(); }, 350); }
+  }
+
   function drawFG(){
     var x=20,y=60,w=330,h=260,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#creamMetal)" stroke="#6b5e3a" stroke-width="2"/></g>';
@@ -957,7 +1042,8 @@ function screw(x,y){
             '<div class="lab-stat"><span>💡 انخفاض</span><b>'+exp.vdrop+' V</b></div>'+
           '</div>'+
         '</div>'+
-        '<div class="lab-container">'+
+        '<div class="lab-sticky-step" id="stickyStep">'+'<span class="step-num" id="stickyStepNum">1/'+total+'</span>'+'<span class="step-text" id="stickyStepText"></span>'+'<button class="step-action-btn" id="stickyActionBtn" type="button">👆</button>'+'</div>'+
+              '<div class="lab-container">'+
           '<div class="lab-board-area">'+
             '<div class="lab-toolbar">'+
               '<button id="zoomInBtn">🔍+</button>'+
@@ -1226,6 +1312,7 @@ function screw(x,y){
     };
     var reset=document.getElementById('labResetBtn');
     if(reset) reset.onclick=function(){
+      hideCompletionBanner();
       resetBoardView();
       state.wires=[]; state.pending=null; state.stepIndex=0;
       resetAllDevices();
@@ -1263,9 +1350,11 @@ function refreshBoard(){
   }
 
   function handleTermClick(tid){
+    hideCompletionBanner();
     if(!state.pending){
       state.pending=tid;
-      if(window.LabSound) window.LabSound.click();
+      if(window.LabSound)
+      if(IS_TOUCH){ var _sp = state.exp && state.exp.steps && state.exp.steps[state.stepIndex]; if(_sp && (_sp.from===tid || _sp.to===tid)){ var _other = _sp.from === tid ? _sp.to : _sp.from; setTimeout(function(){ scrollToTerminal(_other, true); }, 250); } } window.LabSound.click();
       var _t = TERMS[tid]; updateHint('✓ ' + (_t ? (_t.label + ' — ' + _t.role) : tid) + ' · اختر الطرف الثاني');
       haptic(15);
       refreshTerms(); return;
@@ -1287,7 +1376,7 @@ function refreshBoard(){
       if(state.stepIndex===exp.steps.length){
         state.xp+=100; saveXP();
         haptic([50, 30, 50, 30, 50]);
-        setTimeout(function(){ toast('🎉 اكتملت الدائرة! +100 XP — شاهد الموجة على CRT'); }, 300);
+        setTimeout(function(){ toast('🎉 اكتملت الدائرة! +100 XP — شاهد الموجة على CRT'); showCompletionBanner(); }, 300);
         if(window.LabSound) window.LabSound.success();
         if(window.LabAchievements){
           if(expId==='half-wave') window.LabAchievements.unlock('half-wave');
@@ -1384,6 +1473,7 @@ function refreshBoard(){
       updateScopeWave(); drawMeters();
     }
     updateLivePanel();
+      updateStickyStep();
   }
 
   function updateScopeWave(){
@@ -1521,5 +1611,6 @@ function refreshBoard(){
   state.exp = EXPERIMENTS[expId] || EXPERIMENTS['half-wave'];
   initBoardState();
   render();
+  updateStickyStep();
   setTimeout(function() { scrollToStep(false); }, 400);
 })();

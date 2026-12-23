@@ -814,3 +814,127 @@ html body[data-page="lab"] {
 @media (prefers-reduced-motion: reduce) {
   .lab-steps-list li.current { animation: none; }
 }
+
+/* ═══════════════════════════════════════════════════════
+   PRECISE MOBILE UX — sticky step + completion banner
+   ═══════════════════════════════════════════════════════ */
+.lab-sticky-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, rgba(124,58,237,0.96), rgba(91,33,182,0.96));
+  color: #fff;
+  border-radius: 12px;
+  margin: 0 auto 10px;
+  max-width: 1140px;
+  box-shadow: 0 4px 14px rgba(124,58,237,0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.lab-sticky-step .step-num {
+  background: rgba(255,255,255,0.25);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-family: 'Courier New', monospace;
+  flex-shrink: 0;
+}
+.lab-sticky-step .step-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-clamp: 2;
+}
+.lab-sticky-step .step-action-btn {
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255,255,255,0.4);
+  background: rgba(255,255,255,0.18);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  min-height: 36px;
+  transition: all 0.15s ease;
+}
+.lab-sticky-step .step-action-btn:active {
+  transform: scale(0.94);
+  background: rgba(255,255,255,0.3);
+}
+.lab-sticky-step.done {
+  background: linear-gradient(135deg, #22c55e, #15803d);
+  box-shadow: 0 4px 14px rgba(34,197,94,0.4);
+}
+@media (max-width: 900px) {
+  .lab-sticky-step {
+    position: sticky;
+    top: 56px;
+    z-index: 200;
+    margin: 0 4px 10px;
+    max-width: none;
+    padding: 9px 12px;
+  }
+  .lab-sticky-step .step-text { font-size: 11.5px; }
+  .lab-sticky-step .step-action-btn { padding: 6px 10px; min-height: 34px; font-size: 11px; }
+}
+
+.completion-banner {
+  position: fixed;
+  bottom: 130px;
+  left: 50%;
+  transform: translateX(-50%) translateY(40px);
+  width: calc(100% - 24px);
+  max-width: 420px;
+  background: linear-gradient(135deg, rgba(34,197,94,0.96), rgba(21,128,61,0.96));
+  color: #fff;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 10px 30px rgba(34,197,94,0.5);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 9998;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.35s cubic-bezier(0.34, 1.3, 0.64, 1), opacity 0.25s ease;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.completion-banner.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+.completion-banner .cb-icon { font-size: 32px; line-height: 1; flex-shrink: 0; }
+.completion-banner .cb-content { flex: 1; min-width: 0; }
+.completion-banner .cb-title {
+  font-size: 14px; font-weight: 900; margin-bottom: 3px; letter-spacing: 0.3px;
+}
+.completion-banner .cb-detail {
+  font-size: 11.5px; opacity: 0.9;
+  font-family: 'Courier New', monospace; line-height: 1.4;
+}
+.completion-banner .cb-actions { display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
+.completion-banner .cb-btn {
+  padding: 7px 12px; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.4);
+  background: rgba(255,255,255,0.22); color: #fff;
+  font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.completion-banner .cb-btn:active { transform: scale(0.94); }
+#cbDismiss { padding: 4px 8px; font-size: 12px; border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; }
+@media (max-width: 900px) { .completion-banner { bottom: 120px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .completion-banner { transition: opacity 0.15s ease; }
+}
