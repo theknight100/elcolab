@@ -619,3 +619,48 @@ html body[data-page="lab"] {
   .lab-header h1 { font-size: 14px !important; }
   .lab-guide { padding: 10px !important; }
 }
+
+/* ═══════════════════════════════════════════════════════
+   MOBILE HOTFIX v2 — force experiments visible
+   (higher cascade priority than any earlier display:none)
+   ═══════════════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .lab-guide {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    position: static !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border-radius: 14px !important;
+    padding: 12px !important;
+    margin-top: 12px !important;
+    background: var(--lav-card, #1f2937) !important;
+    border: 1px solid var(--lav-line, #374151) !important;
+    box-shadow: none !important;
+    z-index: auto !important;
+  }
+  .lab-guide-close,
+  .lab-guide-toggle,
+  .lab-guide-backdrop {
+    display: none !important;
+  }
+  .lab-board-wrap {
+    overflow: auto !important;
+    max-height: 55vh !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  #boardSvg {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .lab-guide h3:first-of-type { display: none !important; }
+  .device-legend { display: none !important; }
+  .step-explain { order: 1; }
+  #nextStepBtn  { order: 2; }
+  .lab-steps-list { order: 3; }
+  .lab-readouts  { order: 4; }
+  .lab-controls  { order: 5; }
+}
