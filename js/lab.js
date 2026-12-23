@@ -19,6 +19,54 @@
   var expId = new URLSearchParams(location.search).get('id') || 'half-wave';
   var IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
+
+  // ═══════════════════════════════════════════════════════
+  // Mobile UX helpers
+  // ═══════════════════════════════════════════════════════
+  function haptic(pattern) {
+    if (!IS_TOUCH || !navigator.vibrate) return;
+    try { navigator.vibrate(pattern); } catch(e) {}
+  }
+
+  function scrollToStep(smooth) {
+    if (!IS_TOUCH) return;
+    var step = state.exp && state.exp.steps[state.stepIndex];
+    if (!step) return;
+    var t1 = TERMS[step.from], t2 = TERMS[step.to];
+    if (!t1 || !t2) return;
+    var wrap = document.querySelector('.lab-board-wrap');
+    var svg = document.getElementById('boardSvg');
+    if (!wrap || !svg) return;
+    requestAnimationFrame(function() {
+      var svgRect = svg.getBoundingClientRect();
+      if (svgRect.width === 0) return;
+      var viewScale = svgRect.width / 1800;
+      var cx = (t1.x + t2.x) / 2;
+      var cy = (t1.y + t2.y) / 2;
+      var targetX = cx * viewScale - wrap.clientWidth / 2;
+      var targetY = cy * viewScale - wrap.clientHeight / 2;
+      var maxX = Math.max(0, svgRect.width - wrap.clientWidth);
+      var maxY = Math.max(0, svgRect.height - wrap.clientHeight);
+      targetX = Math.max(0, Math.min(maxX, targetX));
+      targetY = Math.max(0, Math.min(maxY, targetY));
+      try {
+        wrap.scrollTo({ left: targetX, top: targetY, behavior: smooth === false ? 'auto' : 'smooth' });
+      } catch(e) {
+        wrap.scrollLeft = targetX;
+        wrap.scrollTop = targetY;
+      }
+    });
+  }
+
+  function resetBoardView() {
+    if (!IS_TOUCH) return;
+    var wrap = document.querySelector('.lab-board-wrap');
+    if (wrap) {
+      try { wrap.scrollTo({ left: 0, top: 0, behavior: 'smooth' }); }
+      catch(e) { wrap.scrollLeft = 0; wrap.scrollTop = 0; }
+    }
+  }
+
   var state = { wires:[], pending:null, f:1000, vp:5, hasCap:false, c:100e-6, rLoad:1000,
     exp:null, stepIndex:0, xp:0, samples:null, metrics:null, zoom:1,
     sc: { vdiv: 8, tdiv: 9, pos: 0, trig: 0, power: true, inten: 85, focus: 90 },
@@ -915,6 +963,7 @@ function screw(x,y){
               '<button id="zoomInBtn">🔍+</button>'+
               '<button id="zoomOutBtn">🔍−</button>'+
               '<button id="zoomResetBtn">⤢ ملء</button>'+
+              '<button id="viewResetBtn" title="إعادة منظر اللوحة">🔍 عودة</button>'+
               '<button id="labUndoBtn" style="margin-right:auto">↶ تراجع</button>'+
               '<button id="labResetBtn">↺ إعادة</button>'+
             '</div>'+
@@ -1160,6 +1209,8 @@ function screw(x,y){
       });
       updateHint('👆 الطرفان المطلوبان يضيئان الآن: '+step.from+' ← '+step.to);
     };
+    var vr=document.getElementById('viewResetBtn');
+    if(vr) vr.onclick=function(){ resetBoardView(); haptic(10); };
     var zi=document.getElementById('zoomInBtn'), zo=document.getElementById('zoomOutBtn'), zr=document.getElementById('zoomResetBtn');
     if(zi) zi.onclick=function(){ state.zoom=Math.min(1.8, state.zoom+0.15); applyZoom(); };
     if(zo) zo.onclick=function(){ state.zoom=Math.max(0.8, state.zoom-0.15); applyZoom(); };
@@ -1175,6 +1226,7 @@ function screw(x,y){
     };
     var reset=document.getElementById('labResetBtn');
     if(reset) reset.onclick=function(){
+      resetBoardView();
       state.wires=[]; state.pending=null; state.stepIndex=0;
       resetAllDevices();
       refreshWires(); refreshTerms(); updateStepsUI(); updateLivePanel(); updateStepExplain(); recalc();
@@ -1215,6 +1267,7 @@ function refreshBoard(){
       state.pending=tid;
       if(window.LabSound) window.LabSound.click();
       var _t = TERMS[tid]; updateHint('✓ ' + (_t ? (_t.label + ' — ' + _t.role) : tid) + ' · اختر الطرف الثاني');
+      haptic(15);
       refreshTerms(); return;
     }
     if(state.pending===tid){
@@ -1233,6 +1286,7 @@ function refreshBoard(){
       if(window.LabAchievements) window.LabAchievements.unlock('first-wire');
       if(state.stepIndex===exp.steps.length){
         state.xp+=100; saveXP();
+        haptic([50, 30, 50, 30, 50]);
         setTimeout(function(){ toast('🎉 اكتملت الدائرة! +100 XP — شاهد الموجة على CRT'); }, 300);
         if(window.LabSound) window.LabSound.success();
         if(window.LabAchievements){
@@ -1246,6 +1300,7 @@ function refreshBoard(){
       }
     } else {
       updateHint('❌ توصيل خاطئ — قد يسبب قصراً');
+      haptic(100);
       if(window.LabSound) window.LabSound.error();
     }
     refreshWires(); refreshTerms(); updateStepsUI(); updateLivePanel(); updateStepExplain(); updateXP();
@@ -1466,4 +1521,5 @@ function refreshBoard(){
   state.exp = EXPERIMENTS[expId] || EXPERIMENTS['half-wave'];
   initBoardState();
   render();
+  setTimeout(function() { scrollToStep(false); }, 400);
 })();

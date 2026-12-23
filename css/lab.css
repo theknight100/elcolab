@@ -664,3 +664,153 @@ html body[data-page="lab"] {
   .lab-readouts  { order: 4; }
   .lab-controls  { order: 5; }
 }
+
+/* ═══════════════════════════════════════════════════════
+   LAB MOBILE OPTIMIZATION v3 — scrollable + pulse
+   ═══════════════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  /* ── Board: scrollable, 2000px wide ── */
+  .lab-board-wrap {
+    overflow: auto !important;
+    -webkit-overflow-scrolling: touch;
+    max-height: 55vh !important;
+    touch-action: pan-x pan-y !important;
+    border: 2px solid #1e293b;
+    border-radius: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: #7c3aed #1e293b;
+  }
+  .lab-board-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+  .lab-board-wrap::-webkit-scrollbar-thumb {
+    background: #7c3aed; border-radius: 3px;
+  }
+  #boardSvg {
+    width: 2000px !important;
+    min-width: 2000px !important;
+    max-width: none !important;
+    height: auto !important;
+  }
+
+  /* ── Toolbar: bigger buttons ── */
+  .lab-toolbar { gap: 5px !important; margin-bottom: 6px !important; }
+  .lab-toolbar button {
+    padding: 10px 14px !important;
+    font-size: 12px !important;
+    min-height: 42px;
+    border-radius: 10px;
+  }
+
+  /* ── Board hint: prominent gradient ── */
+  .lab-board-hint {
+    background: linear-gradient(135deg, #7c3aed, #5b21b6) !important;
+    color: #fff !important;
+    font-weight: 800 !important;
+    font-size: 12px !important;
+    padding: 10px 14px !important;
+    margin-top: 8px !important;
+    border: 1px solid rgba(255,255,255,0.2) !important;
+    box-shadow: 0 4px 16px rgba(124,58,237,0.4) !important;
+    line-height: 1.4 !important;
+    border-radius: 10px !important;
+  }
+
+  /* ── Current step: pulsing gold ── */
+  .lab-steps-list li.current {
+    background: linear-gradient(135deg, rgba(251,191,36,0.25), rgba(251,191,36,0.12)) !important;
+    border: 2px solid #fbbf24 !important;
+    padding: 12px 38px 12px 14px !important;
+    font-size: 13.5px !important;
+    font-weight: 800 !important;
+    line-height: 1.45 !important;
+    animation: stepPulse 2s ease-in-out infinite;
+  }
+  @keyframes stepPulse {
+    0%, 100% { box-shadow: 0 0 12px rgba(251,191,36,0.4); }
+    50% { box-shadow: 0 0 24px rgba(251,191,36,0.8); }
+  }
+  .lab-steps-list li.done {
+    padding: 7px 30px 7px 8px !important;
+    font-size: 11.5px !important;
+    opacity: 0.55;
+  }
+
+  /* ── Next step button: BIG (Apple HIG 52px) ── */
+  .next-step-btn {
+    padding: 15px 20px !important;
+    font-size: 14px !important;
+    min-height: 52px;
+    font-weight: 900 !important;
+    letter-spacing: 0.3px;
+    margin-top: 8px !important;
+    box-shadow: 0 4px 14px rgba(251,191,36,0.4) !important;
+  }
+
+  /* ── Readouts: 3 columns ── */
+  .lab-meters {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 4px !important;
+  }
+  .lab-meter { padding: 7px 3px !important; }
+  .lab-meter small { font-size: 8.5px !important; }
+  .lab-meter b { font-size: 11px !important; }
+
+  /* ── Controls compact ── */
+  .lab-controls label { font-size: 12px !important; }
+  .lab-controls input[type=range] { height: 36px; }
+  .lab-toggle {
+    padding: 12px 14px !important;
+    font-size: 13px !important;
+    min-height: 44px;
+  }
+
+  /* ── Header compact ── */
+  .lab-header h1 { font-size: 16px !important; }
+  .lab-header p { font-size: 11.5px !important; }
+  .lab-stats { gap: 5px !important; }
+  .lab-stat { padding: 5px 10px !important; font-size: 10.5px !important; }
+
+  /* ── Toast above bottom nav ── */
+  .lab-toast { bottom: 130px !important; }
+
+  /* ── Hide legend (compact) ── */
+  .device-legend { display: none !important; }
+
+  /* ── Step explain compact ── */
+  .step-explain { padding: 12px !important; margin-top: 6px !important; }
+  .se-desc { font-size: 13px !important; }
+  .se-why, .se-benefit { font-size: 11.5px !important; line-height: 1.55 !important; }
+}
+
+/* ── Landscape: more vertical space ── */
+@media (max-width: 900px) and (orientation: landscape) {
+  .lab-board-wrap { max-height: 75vh !important; }
+  #boardSvg {
+    width: 2400px !important;
+    min-width: 2400px !important;
+  }
+}
+
+/* ── Small phones ── */
+@media (max-width: 400px) {
+  #boardSvg {
+    width: 1800px !important;
+    min-width: 1800px !important;
+  }
+  .lab-toolbar button {
+    padding: 9px 10px !important;
+    font-size: 11px !important;
+    min-height: 40px;
+  }
+  .lab-tabs { flex-direction: column !important; }
+  .lab-tab { padding: 9px 12px !important; min-height: 44px; }
+}
+
+/* ── Hide reset view button on desktop ── */
+@media (min-width: 901px) {
+  #viewResetBtn { display: none !important; }
+}
+
+/* ── Respect reduced-motion ── */
+@media (prefers-reduced-motion: reduce) {
+  .lab-steps-list li.current { animation: none; }
+}
