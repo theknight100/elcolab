@@ -1,15 +1,7 @@
 .lab-wrap { max-width: 1760px; margin: 0 auto; padding: 14px 12px 60px; }
 
 /* Fix: On lab page, bottom nav becomes static below content — never covers the board */
-body[data-page="lab"] .bottom-nav {
-  position: static !important;
-  transform: none !important;
-  margin: 16px auto 0 !important;
-  width: fit-content !important;
-  left: auto !important;
-  bottom: auto !important;
-}
-body[data-page="lab"] { padding-bottom: 24px !important; }
+
 
 .lab-tabs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 10px; }
 .lab-tab {
@@ -319,3 +311,50 @@ body[data-page="lab"] { padding-bottom: 24px !important; }
   .lab-meters { grid-template-columns: repeat(2, 1fr); }
   .lab-header h1 { font-size: 16px; }
 }
+
+/* ═══════ Interactive knobs & buttons ═══════ */
+.lab-knob { cursor: grab; transition: filter 0.15s ease; }
+.lab-knob:hover { filter: drop-shadow(0 0 8px #fbbf24) brightness(1.15); }
+.lab-knob:active { cursor: grabbing; }
+.lab-btn { cursor: pointer; transition: filter 0.15s ease; }
+.lab-btn:hover rect { filter: brightness(1.2); }
+.lab-btn:active rect { filter: brightness(0.9); }
+
+/* ═══════ FIX: bottom nav always fixed on lab page ═══════ */
+html body[data-page="lab"] .bottom-nav {
+  position: fixed !important;
+  bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  margin: 0 !important;
+  width: calc(100% - 24px) !important;
+  max-width: 440px !important;
+  z-index: 9999 !important;
+}
+html body[data-page="lab"] {
+  padding-bottom: 90px !important;
+}
+@media (max-width: 820px) {
+  html body[data-page="lab"] .bottom-nav {
+    width: calc(100% - 16px) !important;
+    padding: 5px 4px !important;
+  }
+  html body[data-page="lab"] .bottom-nav a {
+    font-size: 9px !important;
+    padding: 6px 2px !important;
+  }
+  html body[data-page="lab"] .bottom-nav a .icon {
+    font-size: 16px !important;
+  }
+  html body[data-page="lab"] .bottom-nav a .text {
+    font-size: 8.5px !important;
+  }
+}
+
+/* ═══════ Interactive knobs & buttons ═══════ */
+.lab-knob { cursor: grab; transition: filter 0.15s ease; }
+.lab-knob:hover { filter: drop-shadow(0 0 8px #fbbf24) brightness(1.15); }
+.lab-knob:active { cursor: grabbing; }
+.lab-btn { cursor: pointer; transition: filter 0.15s ease; }
+.lab-btn:hover rect { filter: brightness(1.2); }
+.lab-btn:active rect { filter: brightness(0.9); }

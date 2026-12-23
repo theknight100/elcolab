@@ -1,5 +1,4 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // 1. Dropdown Menu
   const header = document.querySelector('.site-header');
   if (header) {
     const oldNav = header.querySelector('.nav-links');
@@ -7,13 +6,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const dropdownWrap = document.createElement('div');
     dropdownWrap.className = 'nav-dropdown-wrap';
-    
+
     const path = window.location.pathname;
     const isHome = path.endsWith('index.html') || path.endsWith('/') || path === '';
     const isGuide = path.includes('guide');
     const isSafety = path.includes('safety');
-  const isLab = path.includes('lab');
-  const isProgress = path.includes('progress');
+    const isLab = path.includes('lab');
     const isProgress = path.includes('progress');
     const isAdmin = path.includes('admin');
 
@@ -21,15 +19,15 @@ document.addEventListener('DOMContentLoaded', () => {
       <button class="menu-btn" id="menuBtn" aria-label="القائمة">☰</button>
       <div class="dropdown-menu" id="dropdownMenu">
         <a href="index.html" class="${isHome ? 'active' : ''}">🏠 الأجهزة</a>
-        <a href="guide.html" class="${isGuide ? 'active' : ''}">📖 الدليل السريع</a>
-        <a href="safety.html" class="${isSafety ? 'active' : ''}">🛡️ السلامة</a>
         <a href="lab.html" class="${isLab ? 'active' : ''}">🔬 تجارب المختبر</a>
         <a href="progress.html" class="${isProgress ? 'active' : ''}">🏆 إنجازاتي</a>
+        <a href="guide.html" class="${isGuide ? 'active' : ''}">📖 الدليل السريع</a>
+        <a href="safety.html" class="${isSafety ? 'active' : ''}">🛡️ السلامة</a>
         <a href="admin.html" class="${isAdmin ? 'active' : ''}">⚙️ الإدارة</a>
       </div>
     `;
     header.appendChild(dropdownWrap);
-    // Theme toggle button (dark/light)
+
     var __themeBtn = document.createElement('button');
     __themeBtn.id = 'themeToggleBtn';
     __themeBtn.className = 'theme-toggle-btn';
@@ -61,14 +59,12 @@ document.addEventListener('DOMContentLoaded', () => {
       new MutationObserver(function(){ __updateThemeBtn(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette'] });
     } catch(e){}
 
-
     const menuBtn = document.getElementById('menuBtn');
     const dropdownMenu = document.getElementById('dropdownMenu');
     menuBtn.onclick = (e) => {
       e.stopPropagation();
       dropdownMenu.classList.toggle('show');
     };
-    
     document.addEventListener('click', (e) => {
       if (!dropdownWrap.contains(e.target)) {
         dropdownMenu.classList.remove('show');
@@ -76,29 +72,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // 2. Bottom Navigation
   const bottomNav = document.createElement('nav');
   bottomNav.className = 'bottom-nav';
-  
   const path = window.location.pathname;
   const isHome = path.endsWith('index.html') || path.endsWith('/') || path === '';
   const isGuide = path.includes('guide');
   const isSafety = path.includes('safety');
   const isLab = path.includes('lab');
   const isProgress = path.includes('progress');
-  
   bottomNav.innerHTML = `
     <a href="index.html" class="${isHome ? 'active' : ''}">
       <span class="icon">🏠</span>
       <span class="text">الرئيسية</span>
-    </a>
-    <a href="guide.html" class="${isGuide ? 'active' : ''}">
-      <span class="icon">📖</span>
-      <span class="text">الدليل</span>
-    </a>
-    <a href="safety.html" class="${isSafety ? 'active' : ''}">
-      <span class="icon">🛡️</span>
-      <span class="text">السلامة</span>
     </a>
     <a href="lab.html" class="${isLab ? 'active' : ''}">
       <span class="icon">🔬</span>
@@ -108,10 +93,17 @@ document.addEventListener('DOMContentLoaded', () => {
       <span class="icon">🏆</span>
       <span class="text">إنجازاتي</span>
     </a>
+    <a href="guide.html" class="${isGuide ? 'active' : ''}">
+      <span class="icon">📖</span>
+      <span class="text">الدليل</span>
+    </a>
+    <a href="safety.html" class="${isSafety ? 'active' : ''}">
+      <span class="icon">🛡️</span>
+      <span class="text">السلامة</span>
+    </a>
   `;
   document.body.appendChild(bottomNav);
 
-  // 3. Footer
   const footer = document.createElement('footer');
   footer.className = 'site-footer';
   footer.innerHTML = `

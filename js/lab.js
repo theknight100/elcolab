@@ -1,3 +1,17 @@
+/* ═══════════════════════════════════════════════════════
+ * Lab — Interactive Circuit Lab
+ * Version: 5 (post major-fix)
+ *
+ * Architecture:
+ * - state: current experiment state + device state
+ * - TERMS: registry of all terminals (id, x, y, role, hint)
+ * - EXPERIMENTS: 3 lab experiments with step-by-step instructions
+ * - draw*(): SVG builders for each device
+ * - simulate(): time-domain rectifier simulator
+ * - updateScopeWave(): renders Vin/Vout traces on CRT
+ * - drawMeters(): updates all displays (FG, PSU, DMM, Bench)
+ * - bindBoardEvents(): terminal clicks, knob drags, button presses
+ * ═══════════════════════════════════════════════════════ */
 (function(){
   'use strict';
   var app = document.getElementById('labApp');
@@ -6,7 +20,13 @@
 
   var state = { wires:[], pending:null, f:1000, vp:5, hasCap:false, c:100e-6, rLoad:1000,
     exp:null, stepIndex:0, xp:0, samples:null, metrics:null, zoom:1,
-    sc: { vdiv: 8, tdiv: 9, pos: 0, trig: 0 } };
+    sc: { vdiv: 8, tdiv: 9, pos: 0, trig: 0, power: true, inten: 85, focus: 90 },
+    fg: { wave:'sine', run:true, att20:false, att40:false, fineFreq:false, fineAmp:false },
+    psu: [{on:true,vSet:12,iSet:2},{on:true,vSet:12,iSet:2}],
+    dmmDial: [0,1,2,3],
+    benchDial: 0,
+    mainSwitch: false
+  };
   var VDIV_STEPS = [5e-3, 1e-2, 2e-2, 5e-2, 0.1, 0.2, 0.5, 1, 2, 5];
   var TDIV_STEPS = [0.5, 0.2, 0.1, 50e-3, 20e-3, 10e-3, 5e-3, 2e-3, 1e-3, 0.5e-3, 0.2e-3, 0.1e-3, 50e-6, 20e-6, 10e-6, 5e-6, 2e-6, 1e-6];
   function fmtV(v){ return v < 1 ? (v*1000).toFixed(0)+'mV' : v+'V'; }
@@ -212,8 +232,17 @@
   function simulate(type, f, vp, hasCap, c, rL){
     var spc=200, cyc=4, total=spc*cyc, dt=1/(f*spc), RC = hasCap ? (rL*c) : 1e9;
     var vdrop = (type==='bridge') ? 1.4 : 0.7, vout=0, sm=[];
+    var fg = state.fg;
+    var atten = (fg.att20?0.1:1)*(fg.att40?0.01:1);
     for(var i=0;i<total;i++){
-      var t=i*dt, vin=vp*Math.sin(2*Math.PI*f*t), rect;
+      var t=i*dt;
+      var ph = (f*t) % 1; if(ph<0) ph+=1;
+      var w=0;
+      if(fg.wave==='sine') w=Math.sin(2*Math.PI*ph);
+      else if(fg.wave==='square') w=ph<0.5?1:-1;
+      else w = ph<0.25?ph*4:(ph<0.75?2-ph*4:ph*4-4);
+      var vin = fg.run ? (vp*atten*w) : 0;
+      var rect;
       if(type==='half-wave'){ rect = vin>vdrop ? vin-vdrop : 0; }
       else { var a=Math.abs(vin); rect = a>vdrop ? a-vdrop : 0; }
       if(hasCap){ if(rect>vout) vout=rect; else vout*=Math.exp(-dt/RC); }
@@ -222,49 +251,220 @@
       sm.push({ t:t, vin:vin, vout:vout, iout:iout });
     }
     var disp = sm.slice(sm.length-spc*2);
-    var inMax=0, outMax=0, outMin=Infinity, sum=0, sum2=0;
-    var iSum=0, iMax=0, pSum=0, pMax=0;
+    var inMax=0, outMax=0, outMin=Infinity, sum=0, sum2=0, iSum=0, iMax=0, pSum=0, pMax=0;
     disp.forEach(function(s){
       if(Math.abs(s.vin)>inMax) inMax=Math.abs(s.vin);
       if(s.vout>outMax) outMax=s.vout;
       if(s.vout<outMin) outMin=s.vout;
       sum += s.vout; sum2 += s.vout*s.vout;
       iSum += s.iout; if(s.iout>iMax) iMax=s.iout;
-      var p = s.vout*s.iout;
-      pSum += p; if(p>pMax) pMax=p;
+      var p = s.vout*s.iout; pSum += p; if(p>pMax) pMax=p;
     });
     var n=disp.length;
-    return {
-      samples: disp,
-      metrics: {
-        vpIn: inMax, vpOut: outMax, vrms: Math.sqrt(sum2/n), vdc: sum/n,
-        ripple: outMax-outMin,
-        ipPeak: iMax, idc: iSum/n, pAvg: pSum/n, pPeak: pMax
-      }
-    };
+    return { samples:disp, metrics:{ vpIn:inMax, vpOut:outMax, vrms:Math.sqrt(sum2/n), vdc:sum/n, ripple:outMax-outMin, ipPeak:iMax, idc:iSum/n, pAvg:pSum/n, pPeak:pMax } };
   }
 
   /* ═══════ SVG helpers (kept from v2) ═══════ */
-  function screw(x,y){
+  
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+  function syncFreqUI(){
+    var el=document.getElementById('labFreq'); if(el) el.value=state.f;
+    var d=document.getElementById('labFreqVal'); if(d) d.textContent=(state.f/1000).toFixed(2)+' kHz';
+    var fgd=document.getElementById('fgFreqDisp'); if(fgd) fgd.textContent=(state.f/1000).toFixed(2);
+  }
+  function syncAmpUI(){
+    var el=document.getElementById('labAmp'); if(el) el.value=state.vp;
+    var d=document.getElementById('labAmpVal'); if(d) d.textContent=state.vp.toFixed(1)+' Vp';
+    var fgd=document.getElementById('fgAmpDisp'); if(fgd) fgd.textContent=state.vp.toFixed(1);
+  }
+  var KNOB_DEFS = {
+    'fg-freq': {
+      get: function(){ return state.f; },
+      set: function(v){ state.f = clamp(v,100,2000); syncFreqUI(); },
+      step: function(){ return state.fg.fineFreq ? 10 : 100; },
+      angle: function(v){ return -135 + ((v-100)/1900)*270; }
+    },
+    'fg-amp': {
+      get: function(){ return state.vp; },
+      set: function(v){ state.vp = clamp(v,1,10); syncAmpUI(); },
+      step: function(){ return state.fg.fineAmp ? 0.1 : 0.5; },
+      angle: function(v){ return -135 + ((v-1)/9)*270; }
+    },
+    'vdiv': {
+      get: function(){ return state.sc.vdiv; },
+      set: function(v){ state.sc.vdiv = clamp(Math.round(v),0,VDIV_STEPS.length-1); },
+      step: function(){ return 1; },
+      angle: function(v){ return -135 + (v/(VDIV_STEPS.length-1))*270; }
+    },
+    'tdiv': {
+      get: function(){ return state.sc.tdiv; },
+      set: function(v){ state.sc.tdiv = clamp(Math.round(v),0,TDIV_STEPS.length-1); },
+      step: function(){ return 1; },
+      angle: function(v){ return -135 + (v/(TDIV_STEPS.length-1))*270; }
+    },
+    'pos': {
+      get: function(){ return state.sc.pos; },
+      set: function(v){ state.sc.pos = clamp(v,-2.5,2.5); },
+      step: function(){ return 0.5; },
+      angle: function(v){ return -135 + ((v+2.5)/5)*270; }
+    },
+    'trig': {
+      get: function(){ return state.sc.trig; },
+      set: function(v){ state.sc.trig = clamp(v,-2.5,2.5); },
+      step: function(){ return 0.5; },
+      angle: function(v){ return -135 + ((v+2.5)/5)*270; }
+    },
+    'inten': {
+      get: function(){ return state.sc.inten; },
+      set: function(v){ state.sc.inten = clamp(v,10,100); },
+      step: function(){ return 10; },
+      angle: function(v){ return -135 + ((v-10)/90)*270; }
+    },
+    'focus': {
+      get: function(){ return state.sc.focus; },
+      set: function(v){ state.sc.focus = clamp(v,10,100); },
+      step: function(){ return 10; },
+      angle: function(v){ return -135 + ((v-10)/90)*270; }
+    },
+    'dmm-0': { get: function(){return state.dmmDial[0];}, set: function(v){state.dmmDial[0]=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'dmm-1': { get: function(){return state.dmmDial[1];}, set: function(v){state.dmmDial[1]=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'dmm-2': { get: function(){return state.dmmDial[2];}, set: function(v){state.dmmDial[2]=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'dmm-3': { get: function(){return state.dmmDial[3];}, set: function(v){state.dmmDial[3]=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'bench-dial': { get: function(){return state.benchDial;}, set: function(v){state.benchDial=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'psu-0-v': { get: function(){return state.psu[0].vSet;}, set: function(v){state.psu[0].vSet=clamp(v,0,30);}, step: function(){return 1;}, angle: function(v){return -135+(v/30)*270;} },
+    'psu-0-i': { get: function(){return state.psu[0].iSet;}, set: function(v){state.psu[0].iSet=clamp(v,0,5);}, step: function(){return 0.2;}, angle: function(v){return -135+(v/5)*270;} },
+    'psu-1-v': { get: function(){return state.psu[1].vSet;}, set: function(v){state.psu[1].vSet=clamp(v,0,30);}, step: function(){return 1;}, angle: function(v){return -135+(v/30)*270;} },
+    'psu-1-i': { get: function(){return state.psu[1].iSet;}, set: function(v){state.psu[1].iSet=clamp(v,0,5);}, step: function(){return 0.2;}, angle: function(v){return -135+(v/5)*270;} }
+  };
+  var BTN_DEFS = {
+    'fg-wave': function(){ var order=['sine','square','triangle']; state.fg.wave = order[(order.indexOf(state.fg.wave)+1)%3]; refreshBoard(); recalc(); },
+    'fg-run': function(){ state.fg.run = !state.fg.run; refreshBoard(); recalc(); },
+    'fg-att20': function(){ state.fg.att20 = !state.fg.att20; refreshBoard(); recalc(); },
+    'fg-att40': function(){ state.fg.att40 = !state.fg.att40; refreshBoard(); recalc(); },
+    'fg-finefreq': function(){ state.fg.fineFreq = !state.fg.fineFreq; refreshBoard(); },
+    'fg-fineamp': function(){ state.fg.fineAmp = !state.fg.fineAmp; refreshBoard(); },
+    'osc-power': function(){ state.sc.power = !state.sc.power; refreshBoard(); recalc(); },
+    'psu-0-on': function(){ state.psu[0].on = !state.psu[0].on; refreshBoard(); recalc(); },
+    'psu-1-on': function(){ state.psu[1].on = !state.psu[1].on; refreshBoard(); recalc(); },
+    'main-switch': function(){ state.mainSwitch = !state.mainSwitch; refreshBoard(); recalc(); }
+  };
+  function drawBtn(bx,by,w,h,label,active,btnId){
+    return '<g class="lab-btn" data-btn="'+btnId+'">' +
+      '<rect x="'+bx+'" y="'+by+'" width="'+w+'" height="'+h+'" rx="4" fill="'+(active?'#f59e0b':'url(#btnCream)')+'" stroke="#8a7a4a"/>' +
+      '<text x="'+(bx+w/2)+'" y="'+(by+h/2+3)+'" font-size="8.5" font-weight="800" fill="'+(active?'#1a1206':'#3a2a1a')+'" text-anchor="middle">'+label+'</text>' +
+      '</g>';
+  }
+
+
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+  function syncFreqUI(){
+    var el=document.getElementById('labFreq'); if(el) el.value=state.f;
+    var d=document.getElementById('labFreqVal'); if(d) d.textContent=(state.f/1000).toFixed(2)+' kHz';
+    var fgd=document.getElementById('fgFreqDisp'); if(fgd) fgd.textContent=(state.f/1000).toFixed(2);
+  }
+  function syncAmpUI(){
+    var el=document.getElementById('labAmp'); if(el) el.value=state.vp;
+    var d=document.getElementById('labAmpVal'); if(d) d.textContent=state.vp.toFixed(1)+' Vp';
+    var fgd=document.getElementById('fgAmpDisp'); if(fgd) fgd.textContent=state.vp.toFixed(1);
+  }
+  var KNOB_DEFS = {
+    'fg-freq': {
+      get: function(){ return state.f; },
+      set: function(v){ state.f = clamp(v,100,2000); syncFreqUI(); },
+      step: function(){ return state.fg.fineFreq ? 10 : 100; },
+      angle: function(v){ return -135 + ((v-100)/1900)*270; }
+    },
+    'fg-amp': {
+      get: function(){ return state.vp; },
+      set: function(v){ state.vp = clamp(v,1,10); syncAmpUI(); },
+      step: function(){ return state.fg.fineAmp ? 0.1 : 0.5; },
+      angle: function(v){ return -135 + ((v-1)/9)*270; }
+    },
+    'vdiv': {
+      get: function(){ return state.sc.vdiv; },
+      set: function(v){ state.sc.vdiv = clamp(Math.round(v),0,VDIV_STEPS.length-1); },
+      step: function(){ return 1; },
+      angle: function(v){ return -135 + (v/(VDIV_STEPS.length-1))*270; }
+    },
+    'tdiv': {
+      get: function(){ return state.sc.tdiv; },
+      set: function(v){ state.sc.tdiv = clamp(Math.round(v),0,TDIV_STEPS.length-1); },
+      step: function(){ return 1; },
+      angle: function(v){ return -135 + (v/(TDIV_STEPS.length-1))*270; }
+    },
+    'pos': {
+      get: function(){ return state.sc.pos; },
+      set: function(v){ state.sc.pos = clamp(v,-2.5,2.5); },
+      step: function(){ return 0.5; },
+      angle: function(v){ return -135 + ((v+2.5)/5)*270; }
+    },
+    'trig': {
+      get: function(){ return state.sc.trig; },
+      set: function(v){ state.sc.trig = clamp(v,-2.5,2.5); },
+      step: function(){ return 0.5; },
+      angle: function(v){ return -135 + ((v+2.5)/5)*270; }
+    },
+    'inten': {
+      get: function(){ return state.sc.inten; },
+      set: function(v){ state.sc.inten = clamp(v,10,100); },
+      step: function(){ return 10; },
+      angle: function(v){ return -135 + ((v-10)/90)*270; }
+    },
+    'focus': {
+      get: function(){ return state.sc.focus; },
+      set: function(v){ state.sc.focus = clamp(v,10,100); },
+      step: function(){ return 10; },
+      angle: function(v){ return -135 + ((v-10)/90)*270; }
+    },
+    'dmm-0': { get: function(){return state.dmmDial[0];}, set: function(v){state.dmmDial[0]=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'dmm-1': { get: function(){return state.dmmDial[1];}, set: function(v){state.dmmDial[1]=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'dmm-2': { get: function(){return state.dmmDial[2];}, set: function(v){state.dmmDial[2]=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'dmm-3': { get: function(){return state.dmmDial[3];}, set: function(v){state.dmmDial[3]=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'bench-dial': { get: function(){return state.benchDial;}, set: function(v){state.benchDial=clamp(Math.round(v),0,7);}, step: function(){return 1;}, angle: function(v){return -135+(v/7)*270;} },
+    'psu-0-v': { get: function(){return state.psu[0].vSet;}, set: function(v){state.psu[0].vSet=clamp(v,0,30);}, step: function(){return 1;}, angle: function(v){return -135+(v/30)*270;} },
+    'psu-0-i': { get: function(){return state.psu[0].iSet;}, set: function(v){state.psu[0].iSet=clamp(v,0,5);}, step: function(){return 0.2;}, angle: function(v){return -135+(v/5)*270;} },
+    'psu-1-v': { get: function(){return state.psu[1].vSet;}, set: function(v){state.psu[1].vSet=clamp(v,0,30);}, step: function(){return 1;}, angle: function(v){return -135+(v/30)*270;} },
+    'psu-1-i': { get: function(){return state.psu[1].iSet;}, set: function(v){state.psu[1].iSet=clamp(v,0,5);}, step: function(){return 0.2;}, angle: function(v){return -135+(v/5)*270;} }
+  };
+  var BTN_DEFS = {
+    'fg-wave': function(){ var order=['sine','square','triangle']; state.fg.wave = order[(order.indexOf(state.fg.wave)+1)%3]; refreshBoard(); recalc(); },
+    'fg-run': function(){ state.fg.run = !state.fg.run; refreshBoard(); recalc(); },
+    'fg-att20': function(){ state.fg.att20 = !state.fg.att20; refreshBoard(); recalc(); },
+    'fg-att40': function(){ state.fg.att40 = !state.fg.att40; refreshBoard(); recalc(); },
+    'fg-finefreq': function(){ state.fg.fineFreq = !state.fg.fineFreq; refreshBoard(); },
+    'fg-fineamp': function(){ state.fg.fineAmp = !state.fg.fineAmp; refreshBoard(); },
+    'osc-power': function(){ state.sc.power = !state.sc.power; refreshBoard(); recalc(); },
+    'psu-0-on': function(){ state.psu[0].on = !state.psu[0].on; refreshBoard(); recalc(); },
+    'psu-1-on': function(){ state.psu[1].on = !state.psu[1].on; refreshBoard(); recalc(); },
+    'main-switch': function(){ state.mainSwitch = !state.mainSwitch; refreshBoard(); recalc(); }
+  };
+  function drawBtn(bx,by,w,h,label,active,btnId){
+    return '<g class="lab-btn" data-btn="'+btnId+'">' +
+      '<rect x="'+bx+'" y="'+by+'" width="'+w+'" height="'+h+'" rx="4" fill="'+(active?'#f59e0b':'url(#btnCream)')+'" stroke="#8a7a4a"/>' +
+      '<text x="'+(bx+w/2)+'" y="'+(by+h/2+3)+'" font-size="8.5" font-weight="800" fill="'+(active?'#1a1206':'#3a2a1a')+'" text-anchor="middle">'+label+'</text>' +
+      '</g>';
+  }
+
+function screw(x,y){
     return '<g><circle cx="'+x+'" cy="'+y+'" r="5" fill="url(#metallic)" stroke="#1a1a1a" stroke-width="1"/>'+
       '<line x1="'+(x-3)+'" y1="'+(y-3)+'" x2="'+(x+3)+'" y2="'+(y+3)+'" stroke="#111" stroke-width="1.4"/>'+
       '<line x1="'+(x-3)+'" y1="'+(y+3)+'" x2="'+(x+3)+'" y2="'+(y-3)+'" stroke="#111" stroke-width="1.4"/></g>';
   }
-  function knob(cx, cy, r, ang, lab, lblY){
-    var a=(ang||0)*Math.PI/180;
-    var px=cx+Math.sin(a)*r*0.68, py=cy-Math.cos(a)*r*0.68;
-    var s='<g filter="url(#dropShadow)">';
-    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(r+1.5)+'" fill="rgba(0,0,0,0.5)"/>';
-    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="url(#knobDark)" stroke="#0f1319" stroke-width="1.8"/>';
+  function knob(cx, cy, r, angleDeg, label, lblY, knobId){
+    var idAttr = knobId ? ' data-knob="'+knobId+'"' : '';
+    var s = '<g class="lab-knob"'+idAttr+'>';
+    s += '<circle cx="'+cx+'" cy="'+cy+'" r="'+(r+1.5)+'" fill="rgba(0,0,0,0.5)"/>';
+    s += '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="url(#knobDark)" stroke="#0f1319" stroke-width="1.8"/>';
     for(var i=0;i<12;i++){
       var t=i*Math.PI/6;
       s+='<line x1="'+(cx+Math.cos(t)*r*0.72)+'" y1="'+(cy+Math.sin(t)*r*0.72)+'" x2="'+(cx+Math.cos(t)*r*0.96)+'" y2="'+(cy+Math.sin(t)*r*0.96)+'" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>';
     }
-    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(r*0.68)+'" fill="url(#knobTop)" stroke="#1e2530" stroke-width="0.8"/>';
-    s+='<line x1="'+cx+'" y1="'+cy+'" x2="'+px+'" y2="'+py+'" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>';
-    s+='<circle cx="'+cx+'" cy="'+cy+'" r="3" fill="#0a0d12" stroke="#666"/>';
-    s+='</g>';
-    if(lab) s+='<text x="'+cx+'" y="'+(lblY||(cy+r+15))+'" font-size="10" font-weight="800" fill="#cbd5e1" text-anchor="middle" letter-spacing="0.5">'+lab+'</text>';
+    s += '<g class="knob-rot" data-cx="'+cx+'" data-cy="'+cy+'" transform="rotate('+angleDeg+' '+cx+' '+cy+')">';
+    s += '<line x1="'+cx+'" y1="'+cy+'" x2="'+cx+'" y2="'+(cy-r*0.68)+'" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>';
+    s += '</g>';
+    s += '<circle cx="'+cx+'" cy="'+cy+'" r="'+(r*0.2)+'" fill="#0a0d12" stroke="#666"/>';
+    s += '</g>';
+    if(label) s+='<text x="'+cx+'" y="'+(lblY||(cy+r+15))+'" font-size="10" font-weight="800" fill="#cbd5e1" text-anchor="middle" letter-spacing="0.5">'+label+'</text>';
     return s;
   }
   function bananaJack(x, y, color, label){
@@ -305,7 +505,6 @@
       '<line x1="'+(cx-15)+'" y1="'+(cy+15)+'" x2="'+(cx+15)+'" y2="'+(cy+15)+'" stroke="#cbd5e1" stroke-width="3"/>'+
       '<line x1="'+(cx-6)+'" y1="'+(cy+24)+'" x2="'+(cx+6)+'" y2="'+(cy+24)+'" stroke="#cbd5e1" stroke-width="3"/>';
   }
-  function drawDeviceBadge(cx, topY, icon, label, color){
     color = color || '#7c3aed';
     var w = 40 + label.length*8;
     var x = cx - w/2, y = topY - 34;
@@ -328,16 +527,23 @@
     s+='<rect x="'+(x+168)+'" y="'+(y+38)+'" width="144" height="66" rx="3" fill="#08101c" stroke="#334155" stroke-width="1.5"/>';
     s+='<text x="'+(x+26)+'" y="'+(y+52)+'" font-size="8" fill="#64748b">FREQ kHz</text>';
     s+='<text x="'+(x+176)+'" y="'+(y+52)+'" font-size="8" fill="#64748b">AMPLITUDE Vp</text>';
-    s+='<text x="'+(x+88)+'" y="'+(y+90)+'" font-size="24" font-family="monospace" font-weight="700" fill="#4ade80" text-anchor="middle" id="fgFreqDisp">1.00</text>';
-    s+='<text x="'+(x+240)+'" y="'+(y+90)+'" font-size="24" font-family="monospace" font-weight="700" fill="#4ade80" text-anchor="middle" id="fgAmpDisp">5.0</text>';
-    var labs=['WAVE','RNG','FADJ','AADJ','RUN'];
-    for(var i=0;i<5;i++){
-      var bx=x+18+i*60;
-      s+='<rect x="'+bx+'" y="'+(y+114)+'" width="52" height="24" rx="4" fill="url(#btnCream)" stroke="#8a7a4a"/>';
-      s+='<text x="'+(bx+26)+'" y="'+(y+130)+'" font-size="8.5" font-weight="800" fill="#3a2a1a" text-anchor="middle">'+labs[i]+'</text>';
-    }
-    s+=knob(x+85, y+185, 24, 35, 'FREQ');
-    s+=knob(x+245, y+185, 24, -35, 'AMP');
+    s+='<text x="'+(x+88)+'" y="'+(y+90)+'" font-size="24" font-family="monospace" font-weight="700" fill="#4ade80" text-anchor="middle" id="fgFreqDisp">'+(state.f/1000).toFixed(2)+'</text>';
+    s+='<text x="'+(x+240)+'" y="'+(y+90)+'" font-size="24" font-family="monospace" font-weight="700" fill="#4ade80" text-anchor="middle" id="fgAmpDisp">'+state.vp.toFixed(1)+'</text>';
+    // Buttons row
+    var by = y+114;
+    s += drawBtn(x+18, by, 40, 24, '20dB', state.fg.att20, 'fg-att20');
+    s += drawBtn(x+62, by, 40, 24, '40dB', state.fg.att40, 'fg-att40');
+    s += drawBtn(x+106, by, 44, 24, 'WAVE', false, 'fg-wave');
+    s += drawBtn(x+154, by, 36, 24, 'RNG', false, 'fg-rng');
+    s += drawBtn(x+194, by, 42, 24, 'FADJ', state.fg.fineFreq, 'fg-finefreq');
+    s += drawBtn(x+240, by, 42, 24, 'AADJ', state.fg.fineAmp, 'fg-fineamp');
+    s += drawBtn(x+286, by, 36, 24, state.fg.run?'RUN':'STOP', state.fg.run, 'fg-run');
+    // Knobs
+    var fAngle = -135 + ((state.f-100)/1900)*270;
+    var aAngle = -135 + ((state.vp-1)/9)*270;
+    s+=knob(x+85, y+185, 24, fAngle, 'FREQ', null, 'fg-freq');
+    s+=knob(x+245, y+185, 24, aAngle, 'AMP', null, 'fg-amp');
+    // Terminals
     reg('FG_CT',  x+55,  y+h-14, {kind:'panel', label:'CT', role:'نقطة وسط المحوّل', hint:'مرجع متماثل بين A و B'});
     reg('FG_OUT', x+165, y+h-14, {kind:'red',   label:'OUT', role:'خرج الإشارة A', hint:'الطرف الموجب للمولّد'});
     reg('FG_GND', x+275, y+h-14, {kind:'black', label:'GND', role:'أرضي المولّد', hint:'مرجع 0V — طرف العودة'});
@@ -458,15 +664,10 @@
     s+='<text x="'+(x+w/2)+'" y="'+(y+28)+'" font-size="12" font-weight="900" font-style="italic" fill="#e33b2e" text-anchor="middle">VICTOR</text>';
     s+='<text x="'+(x+w/2)+'" y="'+(y+42)+'" font-size="8" font-weight="700" fill="#c9c4b4" text-anchor="middle">88A · DIGITAL MULTIMETER</text>';
     s+='<rect x="'+(x+14)+'" y="'+(y+50)+'" width="'+(w-28)+'" height="52" rx="4" fill="url(#lcdGreen)" stroke="#0a0f08" stroke-width="2"/>';
-    s+='<text x="'+(x+w-22)+'" y="'+(y+86)+'" font-size="26" font-family="monospace" font-weight="900" fill="#0e180a" text-anchor="end" id="dmm'+idx+'">0.00</text>';
+    s+='<text x="'+(x+w-22)+'" y="'+(y+86)+'" font-size="26" font-family="monospace" font-weight="900" fill="#0e180a" text-anchor="end" id="dmm'+idx+'">---</text>';
     s+='<text x="'+(x+22)+'" y="'+(y+64)+'" font-size="8" font-weight="800" fill="#2b3a20" id="dmm'+idx+'u">V⎓</text>';
-    s+='<circle cx="'+(x+w/2)+'" cy="'+(y+160)+'" r="44" fill="#121517" stroke="#3a4046" stroke-width="3"/>';
-    for(var t=0;t<24;t++){
-      var a=t*Math.PI/12;
-      s+='<line x1="'+(x+w/2+Math.cos(a)*37)+'" y1="'+(y+160+Math.sin(a)*37)+'" x2="'+(x+w/2+Math.cos(a)*43)+'" y2="'+(y+160+Math.sin(a)*43)+'" stroke="#555" stroke-width="1.2"/>';
-    }
-    s+='<circle cx="'+(x+w/2)+'" cy="'+(y+160)+'" r="30" fill="url(#knobDark)" stroke="#444"/>';
-    s+='<line x1="'+(x+w/2)+'" y1="'+(y+160)+'" x2="'+(x+w/2)+'" y2="'+(y+128)+'" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>';
+    var dialAngle = -135 + (state.dmmDial[idx]/7)*270;
+    s+=knob(x+w/2, y+160, 44, dialAngle, null, null, 'dmm-'+idx);
     var jx=[x+32, x+62, x+92, x+122];
     var jl=['10A','mA','COM','VΩ'];
     var jc=['red','red','black','red'];
@@ -485,28 +686,39 @@
     for(var j=1;j<8;j++) s+='<line x1="'+(x+26)+'" y1="'+(y+46+j*29)+'" x2="'+(x+368)+'" y2="'+(y+46+j*29)+'" stroke="#1c3a28" stroke-width="0.8"/>';
     s+='<line x1="'+(x+197)+'" y1="'+(y+46)+'" x2="'+(x+197)+'" y2="'+(y+278)+'" stroke="#2c5a3c" stroke-width="1"/>';
     s+='<line x1="'+(x+26)+'" y1="'+(y+162)+'" x2="'+(x+368)+'" y2="'+(y+162)+'" stroke="#2c5a3c" stroke-width="1"/>';
-    // Vin dashed
     s+='<path id="scopeWaveIn" d="" fill="none" stroke="#f2a03d" stroke-width="2" stroke-dasharray="6 4" opacity="0.85"/>';
-    // Vout solid
     s+='<path id="scopeWave" d="" fill="none" stroke="#4ade80" stroke-width="3" filter="url(#glow)"/>';
-    s+='<g class="lab-knob" data-knob="vdiv" style="cursor:pointer">'+knob(x+420, y+95, 22, 0, 'V/DIV')+'</g>';
-    s+='<g class="lab-knob" data-knob="tdiv" style="cursor:pointer">'+knob(x+500, y+95, 22, 0, 'T/DIV')+'</g>';
-    s+='<g class="lab-knob" data-knob="pos" style="cursor:pointer">'+knob(x+420, y+195, 16, 0, 'POS')+'</g>';
-    s+='<g class="lab-knob" data-knob="trig" style="cursor:pointer">'+knob(x+500, y+195, 16, 0, 'TRIG')+'</g>';
+    var vAngle = -135 + (state.sc.vdiv/(VDIV_STEPS.length-1))*270;
+    var tAngle = -135 + (state.sc.tdiv/(TDIV_STEPS.length-1))*270;
+    var pAngle = -135 + ((state.sc.pos+2.5)/5)*270;
+    var trAngle = -135 + ((state.sc.trig+2.5)/5)*270;
+    s+=knob(x+420, y+95, 22, vAngle, 'V/DIV', null, 'vdiv');
+    s+=knob(x+500, y+95, 22, tAngle, 'T/DIV', null, 'tdiv');
+    s+=knob(x+420, y+195, 16, pAngle, 'POS', null, 'pos');
+    s+=knob(x+500, y+195, 16, trAngle, 'TRIG', null, 'trig');
+    // INTEN + FOCUS small knobs
+    var iAngle = -135 + ((state.sc.inten-10)/90)*270;
+    var fAngle = -135 + ((state.sc.focus-10)/90)*270;
+    s+=knob(x+80, y+250, 11, iAngle, 'INTEN', null, 'inten');
+    s+=knob(x+140, y+250, 11, fAngle, 'FOCUS', null, 'focus');
+    // Power button
+    s += drawBtn(x+40, y+h-55, 80, 24, 'POWER', state.sc.power, 'osc-power');
+    // Power LED
+    s += '<circle cx="'+(x+130)+'" cy="'+(y+h-43)+'" r="5" fill="'+(state.sc.power?'#4ade80':'#3a3a2a')+'" stroke="#0a0a0a" stroke-width="1"/>';
+    // Terminals
     reg('SC_P', x+410, y+h-28, {kind:'red',   label:'CH1', role:'مدخل CH1+ للأوسيلوسكوب', hint:'نقيس الجهد اللحظي هنا'});
     reg('SC_G', x+480, y+h-28, {kind:'black', label:'GND', role:'أرضي الأوسيلوسكوب', hint:'مرجع القياس (0V)'});
     s+='<text x="'+(x+445)+'" y="'+(y+h-54)+'" font-size="9" font-weight="800" fill="#1e241f" text-anchor="middle">CH1 INPUT</text>';
-    // CRT text overlays
     s+='<text x="'+(x+34)+'" y="'+(y+64)+'" font-size="11" font-weight="800" fill="#4ade80" id="scTxtVdiv">V/DIV 2V</text>';
     s+='<text x="'+(x+34)+'" y="'+(y+80)+'" font-size="11" font-weight="800" fill="#4ade80" id="scTxtTdiv">T/DIV 0.5ms</text>';
-    // TRIG'D LED
-    s+='<circle cx="'+(x+360)+'" cy="'+(y+66)+'" r="5" fill="#3a3a2a" stroke="#0a0a0a" stroke-width="1" id="scTrigLed"/>';
+    s+='<circle cx="'+(x+360)+'" cy="'+(y+66)+'" r="5" fill="'+(state.sc.power?'#fbbf24':'#3a3a2a')+'" stroke="#0a0a0a" stroke-width="1" id="scTrigLed"/>';
     s+='<text x="'+(x+360)+'" y="'+(y+84)+'" font-size="8" font-weight="800" fill="#94a3b8" text-anchor="middle">TRIG\'D</text>';
     return s;
   }
 
   function drawPSU(idx, x, y){
     var w=310,h=390,s='';
+    var psu = state.psu[idx];
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#psuSilver)" stroke="#4b5563" stroke-width="2"/></g>';
     s+=screw(x+12,y+12)+screw(x+w-12,y+12)+screw(x+12,y+h-12)+screw(x+w-12,y+h-12);
     s+='<rect x="'+(x+24)+'" y="'+(y+12)+'" width="140" height="20" rx="3" fill="#1e3a5f"/>';
@@ -516,16 +728,17 @@
     s+='<rect x="'+(x+164)+'" y="'+(y+44)+'" width="126" height="90" rx="4" fill="#050808" stroke="#1e293b" stroke-width="2"/>';
     s+='<text x="'+(x+30)+'" y="'+(y+62)+'" font-size="9" fill="#64748b">VOLTS</text>';
     s+='<text x="'+(x+174)+'" y="'+(y+62)+'" font-size="9" fill="#64748b">AMPS</text>';
-    s+='<text x="'+(x+83)+'" y="'+(y+114)+'" font-size="28" font-family="monospace" font-weight="900" fill="#4ade80" text-anchor="middle" id="psu'+idx+'V">12.0</text>';
-    s+='<text x="'+(x+227)+'" y="'+(y+114)+'" font-size="28" font-family="monospace" font-weight="900" fill="#fb5a5a" text-anchor="middle" id="psu'+idx+'A">2.00</text>';
-    s+=knob(x+88, y+205, 30, 0, 'VOLTAGE');
-    s+=knob(x+222, y+205, 30, 0, 'CURRENT');
-    s+='<circle cx="'+(x+65)+'" cy="'+(y+290)+'" r="10" fill="#16a34a" stroke="#0a3a1c" stroke-width="2" filter="url(#glow)"/>';
+    s+='<text x="'+(x+83)+'" y="'+(y+114)+'" font-size="28" font-family="monospace" font-weight="900" fill="#4ade80" text-anchor="middle" id="psu'+idx+'V">'+(psu.on?psu.vSet.toFixed(1):'0.0')+'</text>';
+    s+='<text x="'+(x+227)+'" y="'+(y+114)+'" font-size="28" font-family="monospace" font-weight="900" fill="#fb5a5a" text-anchor="middle" id="psu'+idx+'A">'+(psu.on?psu.iSet.toFixed(2):'0.00')+'</text>';
+    var vAngle = -135 + (psu.vSet/30)*270;
+    var iAngle = -135 + (psu.iSet/5)*270;
+    s+=knob(x+88, y+205, 30, vAngle, 'VOLTAGE', null, 'psu-'+idx+'-v');
+    s+=knob(x+222, y+205, 30, iAngle, 'CURRENT', null, 'psu-'+idx+'-i');
+    s+='<circle cx="'+(x+65)+'" cy="'+(y+290)+'" r="10" fill="'+(psu.on?'#16a34a':'#4a1414')+'" stroke="#0a3a1c" stroke-width="2" '+(psu.on?'filter="url(#glow)"':'')+'/>';
     s+='<text x="'+(x+85)+'" y="'+(y+295)+'" font-size="12" font-weight="800" fill="#16a34a">C.V.</text>';
     s+='<circle cx="'+(x+195)+'" cy="'+(y+290)+'" r="10" fill="#4a1414" stroke="#1a0a0a" stroke-width="2"/>';
     s+='<text x="'+(x+215)+'" y="'+(y+295)+'" font-size="12" font-weight="800" fill="#dc2626">C.C.</text>';
-    s+='<rect x="'+(x+24)+'" y="'+(y+318)+'" width="130" height="30" rx="4" fill="#2a2a2a" stroke="#555"/>';
-    s+='<text x="'+(x+89)+'" y="'+(y+338)+'" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">POWER</text>';
+    s += drawBtn(x+24, y+318, 130, 30, 'POWER', psu.on, 'psu-'+idx+'-on');
     reg('PS'+idx+'_P', x+255, y+h-28, {kind:'red',   label:'+', role:'خرج موجب للباور سبلاي '+idx, hint:'جهد DC ثابت'});
     reg('PS'+idx+'_N', x+165, y+h-28, {kind:'black', label:'−', role:'خرج سالب', hint:'مرجع الإرجاع'});
     return s;
@@ -539,15 +752,13 @@
     s+='<text x="'+(x+w-34)+'" y="'+(y+32)+'" font-size="11" font-weight="700" font-style="italic" fill="#4a3a1a" text-anchor="end">VC8045-II · 19999 COUNTS</text>';
     s+='<rect x="'+(x+26)+'" y="'+(y+48)+'" width="290" height="150" rx="6" fill="url(#lcdBench)" stroke="#2a3324" stroke-width="3"/>';
     s+='<text x="'+(x+42)+'" y="'+(y+74)+'" font-size="11" font-weight="800" fill="#2b3a20">DC V</text>';
-    s+='<text x="'+(x+298)+'" y="'+(y+168)+'" font-size="52" font-family="monospace" font-weight="900" fill="#0e180a" text-anchor="end" id="benchDisp">0.000</text>';
-    s+='<circle cx="'+(x+385)+'" cy="'+(y+122)+'" r="55" fill="#2c2c28" stroke="#111" stroke-width="3"/>';
-    s+='<circle cx="'+(x+385)+'" cy="'+(y+122)+'" r="36" fill="url(#knobDark)" stroke="#444"/>';
-    s+='<line x1="'+(x+385)+'" y1="'+(y+122)+'" x2="'+(x+385)+'" y2="'+(y+78)+'" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>';
+    s+='<text x="'+(x+298)+'" y="'+(y+168)+'" font-size="52" font-family="monospace" font-weight="900" fill="#0e180a" text-anchor="end" id="benchDisp">---</text>';
+    var bAngle = -135 + (state.benchDial/7)*270;
+    s+=knob(x+385, y+122, 55, bAngle, null, null, 'bench-dial');
     var bl=['HOLD','REL','MAX/MIN','RATE'];
     for(var i=0;i<4;i++){
       var bx=x+26+i*108;
-      s+='<rect x="'+bx+'" y="'+(y+216)+'" width="90" height="32" rx="5" fill="url(#btnCream)" stroke="#8a7a4a"/>';
-      s+='<text x="'+(bx+45)+'" y="'+(y+236)+'" font-size="10" font-weight="800" fill="#3a2a1a" text-anchor="middle">'+bl[i]+'</text>';
+      s += drawBtn(bx, y+216, 90, 32, bl[i], false, 'bench-'+i);
     }
     reg('BM_VO',  x+370, y+h-38, {kind:'red',   label:'VΩHz', role:'مدخل القياس', hint:'جهد/مقاومة/تردد'});
     reg('BM_COM', x+270, y+h-38, {kind:'black', label:'COM', role:'الأرضي', hint:'مرجع القياس'});
@@ -558,39 +769,16 @@
     var x=1550,y=440,w=230,h=270,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="12" fill="url(#darkPlastic)" stroke="#334155" stroke-width="2"/></g>';
     s+='<text x="'+(x+w/2)+'" y="'+(y+26)+'" font-size="12" font-weight="900" fill="#cbd5e1" text-anchor="middle">MAIN SWITCH</text>';
-    s+='<circle cx="'+(x+70)+'" cy="'+(y+85)+'" r="24" fill="#7a1414" stroke="#1a1a1a" stroke-width="2.5"/>';
-    s+='<circle cx="'+(x+70)+'" cy="'+(y+85)+'" r="10" fill="#ff2a1a" opacity="0.4"/>';
+    s+='<circle cx="'+(x+70)+'" cy="'+(y+85)+'" r="24" fill="'+(state.mainSwitch?'#22c55e':'#7a1414')+'" stroke="#1a1a1a" stroke-width="2.5" '+(state.mainSwitch?'filter="url(#glow)"':'')+'/>';
+    s+='<circle cx="'+(x+70)+'" cy="'+(y+85)+'" r="10" fill="'+(state.mainSwitch?'#fef08a':'#ff2a1a')+'" opacity="0.6"/>';
     s+='<text x="'+(x+70)+'" y="'+(y+126)+'" font-size="11" font-weight="700" fill="#94a3b8" text-anchor="middle">C10</text>';
-    s+='<rect x="'+(x+140)+'" y="'+(y+50)+'" width="60" height="60" rx="6" fill="url(#orangeSwitch)" stroke="#8a5a10" stroke-width="2"/>';
+    s += drawBtn(x+140, y+50, 60, 60, 'POWER', state.mainSwitch, 'main-switch');
     s+='<text x="'+(x+170)+'" y="'+(y+132)+'" font-size="10" font-weight="700" fill="#cbd5e1" text-anchor="middle">POWER</text>';
     s+='<text x="'+(x+w/2)+'" y="'+(y+h-20)+'" font-size="10" fill="#94a3b8" text-anchor="middle" direction="rtl">مفتاح المحوّلة</text>';
     return s;
   }
 
-  function drawLiveInfo(){
-    var x=1220,y=720,w=560,h=360,s='';
-    s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="12" fill="#111827" stroke="#374151" stroke-width="1.5"/>';
-    s+='<text x="'+(x+20)+'" y="'+(y+28)+'" font-size="13" font-weight="900" fill="#f2d492">الحالة الحيّة + المفتاح</text>';
-    // legend
-    s+='<circle cx="'+(x+30)+'" cy="'+(y+60)+'" r="9" fill="#94a3b8" stroke="#1e293b" stroke-width="2"/>';
-    s+='<text x="'+(x+48)+'" y="'+(y+65)+'" font-size="11" fill="#cbd5e1">متاح</text>';
-    s+='<circle cx="'+(x+110)+'" cy="'+(y+60)+'" r="10" fill="#fcd34d" stroke="#f59e0b" stroke-width="2.5"/>';
-    s+='<text x="'+(x+128)+'" y="'+(y+65)+'" font-size="11" fill="#cbd5e1">المطلوب الآن</text>';
-    s+='<circle cx="'+(x+245)+'" cy="'+(y+60)+'" r="10" fill="#4ade80" stroke="#052e16" stroke-width="2"/>';
-    s+='<text x="'+(x+263)+'" y="'+(y+65)+'" font-size="11" fill="#cbd5e1">موصول</text>';
-    s+='<line x1="'+(x+24)+'" y1="'+(y+96)+'" x2="'+(x+70)+'" y2="'+(y+96)+'" stroke="#4ade80" stroke-width="5" stroke-linecap="round"/>';
-    s+='<text x="'+(x+82)+'" y="'+(y+101)+'" font-size="11" fill="#cbd5e1">سلك صحيح</text>';
-    s+='<line x1="'+(x+180)+'" y1="'+(y+96)+'" x2="'+(x+226)+'" y2="'+(y+96)+'" stroke="#f87171" stroke-width="5" stroke-linecap="round"/>';
-    s+='<text x="'+(x+238)+'" y="'+(y+101)+'" font-size="11" fill="#cbd5e1">سلك خاطئ</text>';
-    // Live status
-    s+='<rect x="'+(x+20)+'" y="'+(y+118)+'" width="'+(w-40)+'" height="120" rx="8" fill="#0a1420" stroke="#1e293b"/>';
-    s+='<text x="'+(x+36)+'" y="'+(y+146)+'" font-size="11" font-weight="800" fill="#64748b">حالة الدائرة</text>';
-    s+='<text x="'+(x+36)+'" y="'+(y+172)+'" font-size="13" font-weight="800" fill="#4ade80" id="liveStatus">⏳ غير مكتملة</text>';
-    s+='<text x="'+(x+36)+'" y="'+(y+196)+'" font-size="11" fill="#fbbf24" id="liveStep">الخطوة الحالية: اضغط طرفاً</text>';
-    s+='<text x="'+(x+36)+'" y="'+(y+220)+'" font-size="10" fill="#94a3b8" id="liveCurrent">التيار: — · القدرة: —</text>';
-    s+='<text x="'+(x+w/2)+'" y="'+(y+h-22)+'" font-size="10" fill="#64748b" text-anchor="middle" direction="rtl">مرّر المؤشر على أي طرف لرؤية شرحه</text>';
-    return s;
-  }
+  
 
   /* ═══════ Wires & terminals ═══════ */
   function drawWiresInner(){
@@ -600,7 +788,7 @@
       var f=TERMS[w.from], t=TERMS[w.to];
       if(!f||!t) return;
       var dx=Math.abs(f.x-t.x), dy=Math.abs(f.y-t.y);
-      var mx=(f.x+t.x)/2, my=Math.min(f.y,t.y)-Math.min(110, Math.max(30, dx*0.18));
+      var mx=(f.x+t.x)/2, my=Math.max(f.y,t.y)+Math.min(90, Math.max(20, dx*0.15));
       var d='M '+f.x+' '+f.y+' Q '+mx+' '+my+' '+t.x+' '+t.y;
       var col = w.valid ? '#4ade80' : '#f87171';
       s+='<path d="'+d+'" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="9" stroke-linecap="round"/>';
@@ -643,6 +831,8 @@
   function buildBoard(){
     var s='<svg id="boardSvg" viewBox="0 0 1800 1120" preserveAspectRatio="xMidYMid meet">';
     s+='<defs>'+
+      '<pattern id="scanlines" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1.2" fill="#000" opacity="0.3"/></pattern>'+
+      '<filter id="heavyGlow"><feGaussianBlur stdDeviation="3"/></filter>'+
       '<filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+
       '<filter id="dropShadow" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.65"/></filter>'+
       '<linearGradient id="creamMetal" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f1ead4"/><stop offset="50%" stop-color="#ddd3b8"/><stop offset="100%" stop-color="#bfb393"/></linearGradient>'+
@@ -685,6 +875,31 @@
   }
 
   /* ═══════ UI ═══════ */
+    function initBoardState(){
+    // Ensure all state fields exist even after reloads/migrations
+    state.sc = state.sc || {};
+    if(typeof state.sc.vdiv !== 'number') state.sc.vdiv = 8;
+    if(typeof state.sc.tdiv !== 'number') state.sc.tdiv = 9;
+    if(typeof state.sc.pos !== 'number') state.sc.pos = 0;
+    if(typeof state.sc.trig !== 'number') state.sc.trig = 0;
+    if(typeof state.sc.power !== 'boolean') state.sc.power = true;
+    if(typeof state.sc.inten !== 'number') state.sc.inten = 85;
+    if(typeof state.sc.focus !== 'number') state.sc.focus = 90;
+    state.fg = state.fg || {};
+    if(!state.fg.wave) state.fg.wave = 'sine';
+    if(typeof state.fg.run !== 'boolean') state.fg.run = true;
+    if(typeof state.fg.att20 !== 'boolean') state.fg.att20 = false;
+    if(typeof state.fg.att40 !== 'boolean') state.fg.att40 = false;
+    if(typeof state.fg.fineFreq !== 'boolean') state.fg.fineFreq = false;
+    if(typeof state.fg.fineAmp !== 'boolean') state.fg.fineAmp = false;
+    state.psu = state.psu || [{on:true,vSet:12,iSet:2},{on:true,vSet:12,iSet:2}];
+    if(!state.psu[0]) state.psu[0] = {on:true,vSet:12,iSet:2};
+    if(!state.psu[1]) state.psu[1] = {on:true,vSet:12,iSet:2};
+    if(!Array.isArray(state.dmmDial)) state.dmmDial = [0,1,2,3];
+    if(typeof state.benchDial !== 'number') state.benchDial = 0;
+    if(typeof state.mainSwitch !== 'boolean') state.mainSwitch = false;
+  }
+
   function render(){
     var exp=state.exp, total=exp.steps.length;
     var tabs = Object.keys(EXPERIMENTS).map(function(id){
@@ -753,6 +968,7 @@
                 '<div class="lab-meter"><small>I_dc</small><b id="mIdc">—</b></div>'+
                 '<div class="lab-meter"><small>P (avg)</small><b id="mP">—</b></div>'+
                 '<div class="lab-meter"><small>P (peak)</small><b id="mPp">—</b></div>'+
+                '<div class="lab-meter"><small>Vf (diode)</small><b id="mVf">—</b></div>'+
               '</div>'+
             '</div>'+
             '<div class="lab-controls">'+
@@ -779,50 +995,80 @@
   function bindBoardEvents(){
     var boardArea = document.getElementById('boardArea');
     if(!boardArea) return;
+    // Terminal click + Button click
     boardArea.addEventListener('click', function(e){
-      // Scope knobs
-      var knob = e.target.closest('.lab-knob');
-      if (knob){
+      if(e.target.closest('.lab-knob')) return;
+      var btn = e.target.closest('.lab-btn');
+      if(btn){
         e.stopPropagation();
-        var which = knob.dataset.knob;
-        if(window.LabSound) window.LabSound.click();
-        if (which==='vdiv'){
-          state.sc.vdiv = (state.sc.vdiv + 1) % VDIV_STEPS.length;
-        } else if (which==='tdiv'){
-          state.sc.tdiv = (state.sc.tdiv + 1) % TDIV_STEPS.length;
-        } else if (which==='pos'){
-          state.sc.pos = state.sc.pos + 0.5;
-          if (state.sc.pos > 2.5) state.sc.pos = -2.5;
-        } else if (which==='trig'){
-          state.sc.trig = state.sc.trig + 0.5;
-          if (state.sc.trig > 2.5) state.sc.trig = -2.5;
-        }
-        refreshBoard();
+        var id = btn.dataset.btn;
+        if(BTN_DEFS[id]) BTN_DEFS[id]();
         return;
       }
-      // Terminals
-      var el = e.target.closest('.lab-term');
-      if (el) handleTermClick(el.dataset.tid);
+      var term = e.target.closest('.lab-term');
+      if(term) handleTermClick(term.dataset.tid);
     });
+    // Knob drag + click
+    var dragState = null;
+    boardArea.addEventListener('pointerdown', function(e){
+      var knobEl = e.target.closest('.lab-knob');
+      if(!knobEl) return;
+      e.preventDefault();
+      var id = knobEl.dataset.knob;
+      var def = KNOB_DEFS[id];
+      if(!def) return;
+      var startVal = def.get();
+      dragState = { id:id, startY:e.clientY, startVal:startVal, moved:false, def:def, el:knobEl };
+      try { knobEl.setPointerCapture(e.pointerId); } catch(_){}
+    });
+    boardArea.addEventListener('pointermove', function(e){
+      if(!dragState) return;
+      var dy = dragState.startY - e.clientY;
+      if(Math.abs(dy) > 4) dragState.moved = true;
+      var step = dragState.def.step ? dragState.def.step() : 1;
+      var deltaSteps = Math.round(dy / 20);
+      var newVal = dragState.startVal + deltaSteps * step;
+      dragState.def.set(newVal);
+      var angle = dragState.def.angle ? dragState.def.angle(dragState.def.get()) : 0;
+      var rot = dragState.el.querySelector('.knob-rot');
+      if(rot){
+        var cx = rot.getAttribute('data-cx'), cy = rot.getAttribute('data-cy');
+        rot.setAttribute('transform', 'rotate('+angle+' '+cx+' '+cy+')');
+      }
+      updateScopeWave(); drawMeters();
+    });
+    function endDrag(e){
+      if(!dragState) return;
+      if(!dragState.moved){
+        var step = dragState.def.step ? dragState.def.step() : 1;
+        dragState.def.set(dragState.def.get() + step);
+        refreshBoard();
+      } else {
+        refreshBoard();
+      }
+      dragState = null;
+    }
+    boardArea.addEventListener('pointerup', endDrag);
+    boardArea.addEventListener('pointercancel', function(){ dragState=null; });
+    // Tooltip for terminals
     boardArea.addEventListener('mousemove', function(e){
       var el = e.target.closest('.lab-term');
       var tt = document.getElementById('labTooltip');
-      if (!el || !tt){ if(tt) tt.classList.remove('show'); return; }
+      if(!el || !tt){ if(tt) tt.classList.remove('show'); return; }
       var t = TERMS[el.dataset.tid];
-      if (!t) return;
+      if(!t) return;
       tt.innerHTML = '<b>'+t.label+'</b>' +
         '<div class="tt-role">'+t.role+'</div>' +
         (t.hint ? '<div class="tt-hint">'+t.hint+'</div>' : '');
       var x = e.clientX + 14, y = e.clientY + 14;
-      if (x + 250 > window.innerWidth) x = e.clientX - 260;
-      if (y + 100 > window.innerHeight) y = e.clientY - 120;
-      tt.style.left = x + 'px';
-      tt.style.top = y + 'px';
+      if(x + 250 > window.innerWidth) x = e.clientX - 260;
+      if(y + 100 > window.innerHeight) y = e.clientY - 120;
+      tt.style.left = x + 'px'; tt.style.top = y + 'px';
       tt.classList.add('show');
     });
     boardArea.addEventListener('mouseleave', function(){
       var tt = document.getElementById('labTooltip');
-      if (tt) tt.classList.remove('show');
+      if(tt) tt.classList.remove('show');
     });
   }
 
@@ -883,6 +1129,7 @@
     var reset=document.getElementById('labResetBtn');
     if(reset) reset.onclick=function(){
       state.wires=[]; state.pending=null; state.stepIndex=0;
+      resetAllDevices();
       refreshWires(); refreshTerms(); updateStepsUI(); updateLivePanel(); updateStepExplain(); recalc();
     };
   }
@@ -892,7 +1139,23 @@
     var area=document.getElementById('boardArea');
     if(area) area.style.overflow = state.zoom>1 ? 'auto' : 'hidden';
   }
-  function refreshBoard(){
+  
+  function resetAllDevices(){
+    state.f = 1000;
+    state.vp = 5;
+    state.hasCap = false;
+    state.sc = { vdiv:8, tdiv:9, pos:0, trig:0, power:true, inten:85, focus:90 };
+    state.fg = { wave:'sine', run:true, att20:false, att40:false, fineFreq:false, fineAmp:false };
+    state.psu = [{on:true,vSet:12,iSet:2},{on:true,vSet:12,iSet:2}];
+    state.dmmDial = [0,1,2,3];
+    state.benchDial = 0;
+    state.mainSwitch = false;
+    syncFreqUI(); syncAmpUI();
+    refreshBoard();
+    recalc();
+    if(window.LabSound) window.LabSound.click();
+  }
+function refreshBoard(){
     var area=document.getElementById('boardArea');
     if(!area) return;
     area.innerHTML = buildBoard();
@@ -1014,7 +1277,7 @@
       updateScopeWave(); drawMeters();
     } else {
       state.samples=null; state.metrics=null;
-      drawScope(); drawMeters();
+      updateScopeWave(); drawMeters();
     }
     updateLivePanel();
   }
@@ -1033,7 +1296,7 @@
     if(txtV) txtV.textContent = 'V/DIV ' + fmtV(VDIV_STEPS[state.sc.vdiv]);
     if(txtT) txtT.textContent = 'T/DIV ' + fmtT(TDIV_STEPS[state.sc.tdiv]);
 
-    if(!complete || !state.samples){
+    if(!complete || !state.samples || !state.sc.power){
       path.setAttribute('d','');
       if(pathIn) pathIn.setAttribute('d','');
       var trigLed=document.getElementById('scTrigLed');
@@ -1042,7 +1305,7 @@
     }
 
     var trigLed=document.getElementById('scTrigLed');
-    if(trigLed) trigLed.setAttribute('fill','#fbbf24');
+    if(trigLed){ var _tv=state.sc.trig*VDIV_STEPS[state.sc.vdiv]; var _pk=state.metrics?state.metrics.vpIn:0; var _trigged=Math.abs(_tv)<_pk*0.95; trigLed.setAttribute('fill', _trigged?'#fbbf24':'#3a3a2a'); }
 
     var sx=1246, sy=106, sw=342, sh=232;
     var vdiv = VDIV_STEPS[state.sc.vdiv];
@@ -1085,34 +1348,62 @@
       d2 += (i===0?'M ':'L ')+x.toFixed(1)+' '+yIn.toFixed(1)+' ';
     }
     path.setAttribute('d', d);
-    if(pathIn) pathIn.setAttribute('d', d2);
+    path.setAttribute('stroke-opacity', (state.sc.inten/100).toFixed(2));
+    var trail=document.getElementById('scopeWaveTrail'); if(trail) trail.setAttribute('d', d);
+    if(pathIn){ pathIn.setAttribute('d', d2); pathIn.setAttribute('stroke-opacity', (0.6 + 0.4*state.sc.inten/100).toFixed(2)); }
   }
 
   function drawMeters(){
-    var m=state.metrics;
+    // FG displays
+    var fgF=document.getElementById('fgFreqDisp'); if(fgF) fgF.textContent=(state.f/1000).toFixed(2);
+    var fgA=document.getElementById('fgAmpDisp'); if(fgA) fgA.textContent=state.vp.toFixed(1);
+    // PSU displays
+    for(var pi=0; pi<2; pi++){
+      var psu = state.psu[pi];
+      var elV=document.getElementById('psu'+pi+'V'); if(elV) elV.textContent = psu.on ? psu.vSet.toFixed(1) : '0.0';
+      var elA=document.getElementById('psu'+pi+'A'); if(elA) elA.textContent = psu.on ? psu.iSet.toFixed(2) : '0.00';
+    }
+    // DMMs
+    var m = state.metrics;
+    var DMM_METRICS=['vpIn','vpOut','vdc','vrms','ipPeak','idc','pAvg','pPeak'];
+    var DMM_UNITS=['V','V','V','V','mA','mA','mW','mW'];
+    var DMM_SCALE=[1,1,1,1,1000,1000,1000,1000];
+    for(var di=0; di<4; di++){
+      var idx = state.dmmDial[di]||0;
+      var el=document.getElementById('dmm'+di);
+      var uel=document.getElementById('dmm'+di+'u');
+      if(!m){
+        if(el) el.textContent='---';
+        if(uel) uel.textContent=DMM_UNITS[idx];
+      } else {
+        var key=DMM_METRICS[idx];
+        var val=m[key]*DMM_SCALE[idx];
+        if(el) el.textContent = val.toFixed(2);
+        if(uel) uel.textContent = DMM_UNITS[idx];
+      }
+    }
+    // Bench
+    var bidx = state.benchDial||0;
+    var bd = document.getElementById('benchDisp');
+    if(bd){
+      if(!m) bd.textContent='---';
+      else bd.textContent = (m[DMM_METRICS[bidx]]*DMM_SCALE[bidx]).toFixed(3);
+    }
+    // Metrics panel
     if(!m){
       ['mIn','mOut','mRms','mDc','mRip','mIp','mIdc','mP','mPp'].forEach(function(id){ var e=document.getElementById(id); if(e) e.textContent='—'; });
-      return;
+    } else {
+      document.getElementById('mIn').textContent=m.vpIn.toFixed(2)+' V';
+      document.getElementById('mOut').textContent=m.vpOut.toFixed(2)+' V';
+      document.getElementById('mRms').textContent=m.vrms.toFixed(2)+' V';
+      document.getElementById('mDc').textContent=m.vdc.toFixed(2)+' V';
+      document.getElementById('mRip').textContent = state.hasCap ? m.ripple.toFixed(3)+' V' : '—';
+      document.getElementById('mIp').textContent=(m.ipPeak*1000).toFixed(2)+' mA';
+      document.getElementById('mIdc').textContent=(m.idc*1000).toFixed(2)+' mA';
+      document.getElementById('mP').textContent=(m.pAvg*1000).toFixed(1)+' mW';
+      document.getElementById('mPp').textContent=(m.pPeak*1000).toFixed(1)+' mW';
     }
-    document.getElementById('mIn').textContent=m.vpIn.toFixed(2)+' V';
-    document.getElementById('mOut').textContent=m.vpOut.toFixed(2)+' V';
-    document.getElementById('mRms').textContent=m.vrms.toFixed(2)+' V';
-    document.getElementById('mDc').textContent=m.vdc.toFixed(2)+' V';
-    document.getElementById('mRip').textContent = state.hasCap ? m.ripple.toFixed(3)+' V' : '—';
-    document.getElementById('mIp').textContent=(m.ipPeak*1000).toFixed(2)+' mA';
-    document.getElementById('mIdc').textContent=(m.idc*1000).toFixed(2)+' mA';
-    document.getElementById('mP').textContent=(m.pAvg*1000).toFixed(1)+' mW';
-    document.getElementById('mPp').textContent=(m.pPeak*1000).toFixed(1)+' mW';
-    for(var i=0;i<4;i++){
-      var el=document.getElementById('dmm'+i);
-      if(el) el.textContent = (i===0?m.vpIn:i===1?m.vpOut:i===2?m.vdc:m.vrms).toFixed(2);
-    }
-    var bd=document.getElementById('benchDisp'); if(bd) bd.textContent=m.vdc.toFixed(3);
-    var p0v=document.getElementById('psu0V'); if(p0v) p0v.textContent=m.vpIn.toFixed(1);
-    var p1v=document.getElementById('psu1V'); if(p1v) p1v.textContent=m.vdc.toFixed(1);
-    var p0a=document.getElementById('psu0A'); if(p0a) p0a.textContent=(m.idc*1000).toFixed(1);
-    var p1a=document.getElementById('psu1A'); if(p1a) p1a.textContent=(m.idc*1000).toFixed(1);
-    updateScopeWave();
+    // Bench meter's display already updated above; also main switch led etc.
   }
 
   function toast(msg){
@@ -1124,5 +1415,6 @@
 
   loadXP();
   state.exp = EXPERIMENTS[expId] || EXPERIMENTS['half-wave'];
+  initBoardState();
   render();
 })();
