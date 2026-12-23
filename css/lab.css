@@ -358,3 +358,148 @@ html body[data-page="lab"] {
 .lab-btn { cursor: pointer; transition: filter 0.15s ease; }
 .lab-btn:hover rect { filter: brightness(1.2); }
 .lab-btn:active rect { filter: brightness(0.9); }
+
+/* ═══════════════════════════════════════════════════════
+   Mobile: steps as bottom sheet + touch optimization
+   ═══════════════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  /* Hide sidebar by default on mobile — becomes drawer */
+  .lab-guide {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    max-height: 75vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--lav-card, #1f2937);
+    border-radius: 22px 22px 0 0;
+    border: 1px solid var(--lav-line, #374151);
+    border-bottom: 0;
+    padding: 52px 14px 32px;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.7);
+    z-index: 9999;
+  }
+  .lab-guide.mobile-open {
+    display: block;
+    animation: labDrawerUp 0.32s cubic-bezier(0.34, 1.3, 0.64, 1);
+  }
+  @keyframes labDrawerUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  .lab-guide::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 44px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.3);
+    pointer-events: none;
+  }
+  .lab-guide-close {
+    display: flex;
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #fff;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 2;
+  }
+  .lab-guide-close:active {
+    transform: scale(0.92);
+  }
+  .lab-guide-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 9998;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+  }
+  .lab-guide-backdrop.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .lab-guide-toggle {
+    display: inline-flex;
+    position: fixed;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9997;
+    padding: 11px 20px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #7c3aed, #5b21b6);
+    color: #fff;
+    border: none;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 22px rgba(124, 58, 237, 0.6), 0 0 0 3px rgba(124, 58, 237, 0.2);
+    align-items: center;
+    gap: 8px;
+    letter-spacing: 0.2px;
+    transition: transform 0.15s ease, filter 0.15s ease;
+  }
+  .lab-guide-toggle:active {
+    transform: translateX(-50%) scale(0.96);
+    filter: brightness(1.1);
+  }
+  .lab-guide-toggle .badge {
+    background: rgba(255, 255, 255, 0.28);
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-family: 'Courier New', monospace;
+    font-weight: 700;
+  }
+  /* When drawer open, dim the toggle */
+  .lab-guide.mobile-open ~ .lab-guide-toggle,
+  body.drawer-open .lab-guide-toggle {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+}
+
+/* Desktop: hide mobile-only elements */
+@media (min-width: 901px) {
+  .lab-guide-toggle,
+  .lab-guide-close,
+  .lab-guide-backdrop {
+    display: none !important;
+  }
+}
+
+/* ═══════ Prevent iOS zoom on select/input focus ═══════ */
+@media (max-width: 820px) {
+  select,
+  input[type="text"],
+  input[type="number"],
+  input[type="email"],
+  input[type="password"],
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* ═══════ Touch device: bigger terminals (via JS attr) ═══════ */
+@media (pointer: coarse) {
+  .lab-term { cursor: pointer; }
+  .lab-knob { cursor: pointer; }
+}

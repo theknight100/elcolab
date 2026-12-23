@@ -17,6 +17,7 @@
   var app = document.getElementById('labApp');
   if (!app) return;
   var expId = new URLSearchParams(location.search).get('id') || 'half-wave';
+  var IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
   var state = { wires:[], pending:null, f:1000, vp:5, hasCap:false, c:100e-6, rLoad:1000,
     exp:null, stepIndex:0, xp:0, samples:null, metrics:null, zoom:1,
@@ -810,7 +811,7 @@ function screw(x,y){
       var isTarget=targets.indexOf(id)!==-1;
       var isConn=state.wires.some(function(w){return w.from===id||w.to===id;});
       var color = t.kind==='black'?'black':t.kind==='red'?'red':t.kind==='panel'?'yellow':'green';
-      var r = isPend?17:(isTarget?15:13);
+      var r = isPend?(IS_TOUCH?22:17):(isTarget?(IS_TOUCH?18:15):(IS_TOUCH?15:13));
       var ring = isPend?'#fbbf24':(isTarget?'#facc15':(isConn?'#4ade80':'#94a3b8'));
       if(isPend||isTarget) s+='<circle cx="'+t.x+'" cy="'+t.y+'" r="'+(r+10)+'" fill="'+ring+'" opacity="0.35" class="pulse"/>';
       s+='<circle class="lab-term" data-tid="'+id+'" cx="'+t.x+'" cy="'+t.y+'" r="'+r+'" fill="#0f172a" stroke="'+ring+'" stroke-width="'+(isPend||isTarget?3.5:2)+'" style="cursor:pointer"/>';
@@ -931,7 +932,13 @@ function screw(x,y){
             '<div class="lab-board-wrap" id="boardArea">'+buildBoard()+'</div>'+
             '<div class="lab-board-hint" id="labHint">👆 اضغط طرفاً · ⚙️ اضغط مقابض الأوسيلوسكوب لتغيير V/DIV · T/DIV · POS · TRIG</div>'+
           '</div>'+
-          '<aside class="lab-guide">'+
+          '<button class="lab-guide-toggle" id="guideToggle">'+
+              '<span>📋 الخطوات</span>'+
+              '<span class="badge" id="guideToggleBadge">'+state.stepIndex+'/'+total+'</span>'+
+            '</button>'+
+            '<div class="lab-guide-backdrop" id="guideBackdrop"></div>'+
+            '<aside class="lab-guide">'+
+            '<button class="lab-guide-close" id="guideClose" aria-label="إغلاق">✕</button>'+
             '<h3>📋 خطوات التوصيل</h3>'+
             '<div class="device-legend">'+
               '<h4>🔎 الأجهزة في اللوحة</h4>'+
@@ -1074,6 +1081,47 @@ function screw(x,y){
 
   function bindEvents(){
     bindBoardEvents();
+    // Touch gestures: pinch-zoom on the board (mobile only)
+    var _boardArea = document.getElementById('boardArea');
+    if(_boardArea && IS_TOUCH){
+      var _pointers = new Map();
+      var _pinch = null;
+      var _boardZoom = 1;
+      function _applyZoom(z){
+        _boardZoom = Math.max(0.6, Math.min(3.5, z));
+        var svg = document.getElementById('boardSvg');
+        if(svg){
+          svg.style.width = (_boardZoom * 100) + '%';
+          svg.style.minWidth = '0';
+        }
+      }
+      _boardArea.addEventListener('pointerdown', function(e){
+        if(e.pointerType === 'mouse') return;
+        if(e.target.closest('.lab-knob')) return;
+        if(e.target.closest('.lab-btn')) return;
+        if(e.target.closest('.lab-term')) return;
+        _pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+        if(_pointers.size === 2){
+          var pts = Array.from(_pointers.values());
+          _pinch = { dist: Math.hypot(pts[1].x-pts[0].x, pts[1].y-pts[0].y), zoom: _boardZoom };
+        }
+      });
+      _boardArea.addEventListener('pointermove', function(e){
+        if(!_pointers.has(e.pointerId)) return;
+        _pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+        if(_pointers.size === 2 && _pinch){
+          var pts = Array.from(_pointers.values());
+          var dist = Math.hypot(pts[1].x-pts[0].x, pts[1].y-pts[0].y);
+          _applyZoom(_pinch.zoom * (dist / _pinch.dist));
+        }
+      });
+      function _endP(e){
+        _pointers.delete(e.pointerId);
+        if(_pointers.size < 2) _pinch = null;
+      }
+      _boardArea.addEventListener('pointerup', _endP);
+      _boardArea.addEventListener('pointercancel', _endP);
+    }
     var freq=document.getElementById('labFreq');
     if(freq) freq.addEventListener('input', function(){
       state.f=parseInt(this.value,10);
@@ -1099,6 +1147,16 @@ function screw(x,y){
     if(closeWelcome) closeWelcome.onclick=function(){
       var w=document.getElementById('labWelcome'); if(w) w.style.display='none';
     };
+    // Mobile drawer controls
+    var guideToggle=document.getElementById('guideToggle');
+    var guideClose=document.getElementById('guideClose');
+    var guideBackdrop=document.getElementById('guideBackdrop');
+    var guideEl=document.querySelector('.lab-guide');
+    function openGuide(){ if(guideEl){ guideEl.classList.add('mobile-open'); guideEl.scrollTop = 0; } if(guideBackdrop) guideBackdrop.classList.add('show'); document.body.classList.add('drawer-open'); }
+    function closeGuide(){ if(guideEl) guideEl.classList.remove('mobile-open'); if(guideBackdrop) guideBackdrop.classList.remove('show'); document.body.classList.remove('drawer-open'); }
+    if(guideToggle) guideToggle.onclick=openGuide;
+    if(guideClose) guideClose.onclick=closeGuide;
+    if(guideBackdrop) guideBackdrop.onclick=closeGuide;
     var nextStepBtn=document.getElementById('nextStepBtn');
     if(nextStepBtn) nextStepBtn.onclick=function(){
       var exp=state.exp;
@@ -1218,6 +1276,8 @@ function refreshBoard(){
   function updateStepsUI(){
     var e=document.getElementById('labSteps');
     if(e) e.textContent=state.stepIndex+'/'+state.exp.steps.length;
+    var badge=document.getElementById('guideToggleBadge');
+    if(badge) badge.textContent=state.stepIndex+'/'+state.exp.steps.length;
     document.querySelectorAll('#labStepList li').forEach(function(li){
       var i=parseInt(li.dataset.step,10);
       li.classList.toggle('done', i<state.stepIndex);
