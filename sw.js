@@ -1,4 +1,4 @@
-const CACHE = 'elcolab-v202612271954';
+const CACHE = 'elcolab-v202612272024';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './css/style.css', './css/theme-v2.css', './css/showcase.css',
