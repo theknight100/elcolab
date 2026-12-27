@@ -274,6 +274,21 @@
           formula:'V_CH1 = V(DC+) − V(DC−)'
         }
       ]
+    },
+    'transformer-ct': {
+      title: 'موجة كاملة — محوّل CT',
+      en: 'Full-Wave · Transformer',
+      vdrop: 0.7,
+      desc: 'محوّل 6-0-6V بمأخذ وسطي (CT) + دايودان. كل نصف موجة يمرّ عبر دايود مختلف. CT هو المرجع.',
+      steps: [
+        { from:'TR_A', to:'D1_A', desc:'طرف المحوّل A → أنود الدايود D1', why:'المحوّل يعطي طرفين A و B بجهد متماثل حول CT. D1 يستقبل إشارة الطرف A.', benefit:'خلال النصف الموجب لـ A، D1 يوصل ويمرّر التيار للحمل.', formula:'V_A = +Vp·sin(ωt)' },
+        { from:'TR_B', to:'D2_A', desc:'طرف المحوّل B → أنود D2', why:'D2 يستقبل إشارة الطرف B من الجهة الأخرى من المحوّل.', benefit:'خلال النصف الموجب لـ B، D2 يوصل بدلاً من D1.', formula:'V_B = −Vp·sin(ωt)' },
+        { from:'D1_K', to:'R1_1', desc:'كاثود D1 → طرف الحمل R1k', why:'كاثود D1 هو خرج التقويم للنصف الموجب.', benefit:'D1 يمرّر النصف الموجب إلى الحمل.', formula:'Vout(D1) = max(0, V_A − 0.7V)' },
+        { from:'D2_K', to:'R1_1', desc:'كاثود D2 → نفس طرف الحمل', why:'كاثود D2 يوصل بنفس طرف الحمل — الدايودان يعملان بالتوازي.', benefit:'النتيجة: موجتان متتاليتان في نفس الاتجاه.', formula:'Vout = max(Vout(D1), Vout(D2))' },
+        { from:'R1_2', to:'TR_CT', desc:'الطرف الآخر للحمل → نقطة الوسط CT', why:'الطرف الآخر للحمل يعود إلى النقطة الوسطى CT من المحوّل.', benefit:'يكتمل مسار العودة في كلا النصفين — CT هو المرجع المتماثل.', formula:'Return: load → CT → A or B → load' },
+        { from:'SC_P', to:'R1_1', desc:'CH1+ → خرج الحمل (DC+)', why:'نقيس عند الحمل مباشرة — الموجة الكاملة المقوّمة.', benefit:'سترى تردداً مضاعفاً (2×f).', formula:'f_out = 2 × f_in' },
+        { from:'SC_G', to:'TR_CT', desc:'أرضي CH1 → نقطة الوسط CT', why:'مرجع القياس هو نقطة الوسط CT.', benefit:'قراءة صحيحة للجهد على الحمل.', formula:'V_CH1 = V(load)' }
+      ]
     }
   };
 
@@ -788,7 +803,8 @@ function drawFG(){
     // ═══ DECORATIVE PCB (subtle gray silkscreen) ═══
     var dk = '#64748b', dkf = '#cbd5e1';
     
-    // Small transformer icon (top-center)
+    if (expId !== 'transformer-ct') {
+// Small transformer icon (top-center)
     var tx = x+460, ty = y+40;
     s+='<path d="M'+(tx-20)+' '+ty+' H'+(tx-5)+'" stroke="'+dk+'" stroke-width="1.5"/>';
     for(var tti=0;tti<3;tti++) s+='<path d="M'+(tx-5)+' '+(ty+tti*12)+' a5 6 0 0 1 0 12" fill="none" stroke="'+dk+'" stroke-width="1.5"/>';
@@ -797,6 +813,17 @@ function drawFG(){
     for(var tti2=0;tti2<3;tti2++) s+='<path d="M'+(tx+12)+' '+(ty+tti2*12)+' a5 6 0 0 0 0 12" fill="none" stroke="'+dk+'" stroke-width="1.5"/>';
     s+='<text x="'+(tx-15)+'" y="'+(ty+22)+'" font-size="7" fill="'+dk+'" font-weight="700" transform="rotate(-90 '+(tx-15)+' '+(ty+22)+')">220V</text>';
     s+='<text x="'+(tx+30)+'" y="'+(ty+22)+'" font-size="7" fill="'+dk+'" font-weight="700">6-0-6V</text>';
+    }
+    if (expId === 'transformer-ct') {
+      var trX = x+270, trY = y+120, trW = 150, trH = 70;
+      s += '<rect x="'+trX+'" y="'+trY+'" width="'+trW+'" height="'+trH+'" rx="8" fill="#1a2535" stroke="#4ade80" stroke-width="2"/>';
+      s += '<text x="'+(trX+trW/2)+'" y="'+(trY+22)+'" font-size="11" font-weight="900" fill="#4ade80" text-anchor="middle">TRANSFORMER</text>';
+      s += '<text x="'+(trX+trW/2)+'" y="'+(trY+40)+'" font-size="9" font-weight="700" fill="#e2e8f0" text-anchor="middle">6-0-6V · CT</text>';
+      s += '<text x="'+(trX+trW/2)+'" y="'+(trY+56)+'" font-size="7.5" fill="#94a3b8" text-anchor="middle">220V AC → 6V · 0V · 6V</text>';
+      reg('TR_A', x+290, y+215, {kind:'panel', label:'A', role:'طرف المحوّل A (6V)', hint:'نصف الملف الثانوي الأول'});
+      reg('TR_CT', x+345, y+215, {kind:'panel', label:'CT', role:'نقطة الوسط CT (0V)', hint:'المرجع الأوسط'});
+      reg('TR_B', x+400, y+215, {kind:'panel', label:'B', role:'طرف المحوّل B (6V)', hint:'نصف الملف الثانوي الثاني'});
+    }
     
     // Bridge rectifier diamond (top-right)
     var bx = x+700, by = y+85;
