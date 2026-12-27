@@ -1139,3 +1139,52 @@ html body[data-page="lab"] {
     max-height: 70vh !important;
   }
 }
+
+/* ═══════ Wiring UX — drag, preview, wire deletion, floating XP ═══════ */
+.lab-term {
+  cursor: grab !important;
+  transition: filter 0.15s ease;
+}
+.lab-term:active { cursor: grabbing !important; }
+.lab-term.hover-ok {
+  filter: drop-shadow(0 0 8px #4ade80) drop-shadow(0 0 16px rgba(74, 222, 128, 0.6));
+}
+.lab-term.hover-bad {
+  filter: drop-shadow(0 0 8px #f87171) drop-shadow(0 0 16px rgba(248, 113, 113, 0.5));
+}
+.preview-wire { pointer-events: none; }
+.preview-wire path { animation: previewPulse 1.2s ease-in-out infinite; }
+@keyframes previewPulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+.lab-wire.wire-invalid { cursor: pointer; transition: opacity 0.15s ease; }
+.lab-wire.wire-invalid:hover { opacity: 0.75; filter: drop-shadow(0 0 6px #ef4444); }
+.lab-wire.wire-invalid:hover .wire-main { stroke: #ef4444; stroke-width: 7; }
+
+.floating-xp {
+  position: fixed;
+  z-index: 99999;
+  color: #fbbf24;
+  font-family: 'Courier New', monospace;
+  font-size: 16px;
+  font-weight: 900;
+  text-shadow: 0 2px 12px rgba(251, 191, 36, 0.8), 0 0 4px rgba(251, 191, 36, 0.9);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: floatingXp 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes floatingXp {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  15%  { opacity: 1; transform: translate(-50%, -65%) scale(1.15); }
+  40%  { transform: translate(-50%, -80%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -160%) scale(0.95); }
+}
+
+@media (max-width: 900px) {
+  .lab-term { touch-action: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preview-wire path, .floating-xp { animation: none; }
+}

@@ -639,7 +639,105 @@ function screw(x,y){
     if (e) { e.classList.remove('show'); setTimeout(function(){ e.remove(); }, 350); }
   }
 
-  function drawFG(){
+  
+  function handleTermConnection(from, to) {
+    if (!from || !to || from === to) return;
+    var dup = state.wires.find(function(w) {
+      return (w.from === from && w.to === to) || (w.from === to && w.to === from);
+    });
+    if (dup) {
+      updateHint('⚠️ هذا التوصيل موجود بالفعل');
+      if (window.LabSound) window.LabSound.error();
+      if (IS_TOUCH && typeof haptic === 'function') haptic(50);
+      return;
+    }
+    var exp = state.exp, step = exp.steps[state.stepIndex];
+    var match = step && ((step.from === from && step.to === to) || (step.from === to && step.to === from));
+    state.wires.push({ from: from, to: to, valid: !!match });
+    state.pending = null;
+    if (match) {
+      state.stepIndex++;
+      updateHint('✅ توصيل صحيح!');
+      if (window.LabSound) window.LabSound.connect();
+      if (window.LabAchievements) window.LabAchievements.unlock('first-wire');
+      if (IS_TOUCH && typeof haptic === 'function') haptic([30, 20, 30]);
+      if (typeof showFloatingXP === 'function') showFloatingXP(to);
+      if (state.stepIndex === exp.steps.length) {
+        state.xp += 100; saveXP();
+        if (window.LabSound) window.LabSound.success();
+        if (window.LabAchievements) {
+          if (expId === 'half-wave') window.LabAchievements.unlock('half-wave');
+          else if (expId === 'full-wave') window.LabAchievements.unlock('full-wave');
+          else if (expId === 'bridge') window.LabAchievements.unlock('bridge');
+          window.LabAchievements.checkAll();
+        }
+        if (IS_TOUCH && typeof haptic === 'function') haptic([50, 30, 50, 30, 50]);
+        setTimeout(function() { toast('🎉 اكتملت الدائرة! +100 XP'); }, 300);
+      } else {
+        state.xp += 10; saveXP();
+      }
+    } else {
+      updateHint('❌ توصيل خاطئ — قد يسبب قصراً');
+      if (window.LabSound) window.LabSound.error();
+      if (IS_TOUCH && typeof haptic === 'function') haptic(100);
+    }
+    refreshWires(); refreshTerms();
+    if (typeof updateStepsUI === 'function') updateStepsUI();
+    if (typeof updateLivePanel === 'function') updateLivePanel();
+    if (typeof updateStepExplain === 'function') updateStepExplain();
+    if (typeof updateXP === 'function') updateXP();
+    if (typeof recalc === 'function') recalc();
+  }
+
+  function drawPreviewWire() {
+    var layer = document.getElementById('previewLayer');
+    if (!layer) return;
+    var fromId = null;
+    if (state._drag && state._drag.moved) fromId = state._drag.from;
+    else if (state.pending) fromId = state.pending;
+    if (!fromId) { layer.innerHTML = ''; return; }
+    var fromTerm = TERMS[fromId];
+    if (!fromTerm) { layer.innerHTML = ''; return; }
+    var toX, toY, hasTarget = false;
+    if (state._drag && state._drag.moved) {
+      toX = state._drag.x; toY = state._drag.y; hasTarget = true;
+    } else if (state._hoverTerm) {
+      var ht = TERMS[state._hoverTerm];
+      if (ht) { toX = ht.x; toY = ht.y; hasTarget = true; }
+    }
+    if (!hasTarget) { layer.innerHTML = ''; return; }
+    var exp = state.exp;
+    var step = exp && exp.steps[state.stepIndex];
+    var isCorrect = false;
+    if (step && state._hoverTerm) {
+      if ((step.from === fromId && step.to === state._hoverTerm) ||
+          (step.from === state._hoverTerm && step.to === fromId)) isCorrect = true;
+    }
+    var color = state._hoverTerm ? (isCorrect ? '#4ade80' : '#f87171') : '#fbbf24';
+    var mx = (fromTerm.x + toX) / 2;
+    var my = Math.min(fromTerm.y, toY) - 30;
+    var dPath = 'M ' + fromTerm.x + ' ' + fromTerm.y + ' Q ' + mx + ' ' + my + ' ' + toX + ' ' + toY;
+    layer.innerHTML =
+      '<path d="' + dPath + '" fill="none" stroke="' + color + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 8" opacity="0.85"/>' +
+      '<path d="' + dPath + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" opacity="0.95"/>';
+  }
+
+  function showFloatingXP(tid) {
+    var t = TERMS[tid]; if (!t) return;
+    var svg = document.getElementById('boardSvg'); if (!svg) return;
+    var pt = svg.createSVGPoint();
+    pt.x = t.x; pt.y = t.y;
+    var sp = pt.matrixTransform(svg.getScreenCTM());
+    var el = document.createElement('div');
+    el.className = 'floating-xp';
+    el.textContent = '+10 XP';
+    el.style.left = sp.x + 'px';
+    el.style.top = sp.y + 'px';
+    document.body.appendChild(el);
+    setTimeout(function() { el.remove(); }, 1500);
+  }
+
+function drawFG(){
     var x=20,y=60,w=330,h=260,s='';
     s+='<g filter="url(#dropShadow)"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="url(#creamMetal)" stroke="#6b5e3a" stroke-width="2"/></g>';
     s+=screw(x+12,y+12)+screw(x+w-12,y+12)+screw(x+12,y+h-12)+screw(x+w-12,y+h-12);
@@ -905,46 +1003,69 @@ function screw(x,y){
 
   /* ═══════ Wires & terminals ═══════ */
   function drawWiresInner(){
-    var s='';
+    var s = '';
     var complete = state.stepIndex === (state.exp ? state.exp.steps.length : 0);
-    state.wires.forEach(function(w){
-      var f=TERMS[w.from], t=TERMS[w.to];
-      if(!f||!t) return;
-      var dx=Math.abs(f.x-t.x), dy=Math.abs(f.y-t.y);
-      var mx=(f.x+t.x)/2, my=Math.max(f.y,t.y)+Math.min(90, Math.max(20, dx*0.15));
-      var d='M '+f.x+' '+f.y+' Q '+mx+' '+my+' '+t.x+' '+t.y;
+    state.wires.forEach(function(w, idx){
+      var f = TERMS[w.from], t = TERMS[w.to];
+      if (!f || !t) return;
+      var dx = Math.abs(f.x - t.x), dy = Math.abs(f.y - t.y);
+      var mx = (f.x + t.x) / 2;
+      var my = Math.min(f.y, t.y) - Math.min(110, Math.max(30, dx * 0.18));
+      var d = 'M ' + f.x + ' ' + f.y + ' Q ' + mx + ' ' + my + ' ' + t.x + ' ' + t.y;
       var col = w.valid ? '#4ade80' : '#f87171';
-      s+='<path d="'+d+'" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="9" stroke-linecap="round"/>';
-      s+='<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="5.5" stroke-linecap="round"/>';
-      s+='<path d="'+d+'" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>';
-      if(complete && w.valid){
-        s+='<path d="'+d+'" fill="none" stroke="#fef08a" stroke-width="2.5" stroke-dasharray="10 14" class="wire-flow"/>';
+      s += '<g class="lab-wire ' + (w.valid ? 'wire-valid' : 'wire-invalid') + '" data-wire-idx="' + idx + '">';
+      s += '<path d="' + d + '" fill="none" stroke="rgba(0,0,0,0.55)" stroke-width="9" stroke-linecap="round"/>';
+      s += '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="5.5" stroke-linecap="round" class="wire-main"/>';
+      s += '<path d="' + d + '" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>';
+      if (complete && w.valid) {
+        s += '<path d="' + d + '" fill="none" stroke="#fef08a" stroke-width="2.5" stroke-dasharray="10 14" class="wire-flow"/>';
       }
+      s += '</g>';
     });
     return s;
   }
   function drawTermsInner(){
-    var s='', exp=state.exp;
+    var s = '', exp = state.exp;
     var next = exp && exp.steps[state.stepIndex];
     var targets = next ? [next.from, next.to] : [];
+    var sourceTid = null;
+    if (state._drag && state._drag.moved) sourceTid = state._drag.from;
+    else if (state.pending) sourceTid = state.pending;
     Object.keys(TERMS).forEach(function(id){
-      var t=TERMS[id];
-      var isPend=state.pending===id;
-      var isTarget=targets.indexOf(id)!==-1;
-      var isConn=state.wires.some(function(w){return w.from===id||w.to===id;});
-      var color = t.kind==='black'?'black':t.kind==='red'?'red':t.kind==='panel'?'yellow':'green';
-      var r = isPend?(IS_TOUCH?22:17):(isTarget?(IS_TOUCH?18:15):(IS_TOUCH?15:13));
-      var ring = isPend?'#fbbf24':(isTarget?'#facc15':(isConn?'#4ade80':'#94a3b8'));
-      if(isPend||isTarget) s+='<circle cx="'+t.x+'" cy="'+t.y+'" r="'+(r+10)+'" fill="'+ring+'" opacity="0.35" class="pulse"/>';
-      s+='<circle class="lab-term" data-tid="'+id+'" cx="'+t.x+'" cy="'+t.y+'" r="'+r+'" fill="#0f172a" stroke="'+ring+'" stroke-width="'+(isPend||isTarget?3.5:2)+'" style="cursor:pointer"/>';
-      var coreCol = isPend?'#fbbf24':(isTarget?'#fcd34d':(isConn?'#4ade80':(color==='red'?'#dc2626':color==='black'?'#111827':color==='yellow'?'#eab308':'#16a34a')));
-      s+='<circle cx="'+t.x+'" cy="'+t.y+'" r="'+(r*0.55)+'" fill="'+coreCol+'" pointer-events="none"/>';
-      if(t.label && t.label !== id){
-        var isOuter = id.indexOf('FG_')===0 || id.indexOf('SC_')===0 || id.indexOf('PS')===0 || id.indexOf('BM_')===0;
-        if(isOuter){
-          s+='<text x="'+t.x+'" y="'+(t.y+r+16)+'" font-size="11" font-weight="800" fill="#e2e8f0" text-anchor="middle" pointer-events="none">'+t.label+'</text>';
+      var t = TERMS[id];
+      var isSource = sourceTid === id;
+      var isHover = state._hoverTerm === id;
+      var isTarget = targets.indexOf(id) !== -1;
+      var isConn = state.wires.some(function(w) { return w.from === id || w.to === id; });
+      var hoverCorrect = false;
+      if (isHover && sourceTid && next) {
+        hoverCorrect = (next.from === sourceTid && next.to === id) || (next.from === id && next.to === sourceTid);
+      }
+      var fill, stroke, sw, r, cls = '';
+      if (isHover) {
+        fill = hoverCorrect ? '#4ade80' : '#f87171';
+        stroke = hoverCorrect ? '#052e16' : '#450a0a';
+        sw = 3.5; r = IS_TOUCH ? 28 : 18;
+        cls = ' hover-' + (hoverCorrect ? 'ok' : 'bad');
+      } else if (isSource) {
+        fill = '#fbbf24'; stroke = '#fff'; sw = 3.5; r = IS_TOUCH ? 28 : 18;
+      } else if (isTarget && !state._drag && !state.pending) {
+        fill = '#fcd34d'; stroke = '#f59e0b'; sw = 3; r = IS_TOUCH ? 25 : 15;
+      } else if (isConn) {
+        fill = '#4ade80'; stroke = '#052e16'; sw = 2.5; r = IS_TOUCH ? 20 : 12;
+      } else {
+        fill = '#94a3b8'; stroke = '#1e293b'; sw = 2; r = IS_TOUCH ? 18 : 10;
+      }
+      if (isSource || (isTarget && !state._drag && !state.pending)) {
+        s += '<circle cx="' + t.x + '" cy="' + t.y + '" r="' + (r + 10) + '" fill="' + fill + '" opacity="0.3" class="pulse"/>';
+      }
+      s += '<circle class="lab-term' + cls + '" data-tid="' + id + '" cx="' + t.x + '" cy="' + t.y + '" r="' + r + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '" style="cursor:grab"/>';
+      if (t.label && t.label !== id) {
+        var isOuter = id.indexOf('FG_') === 0 || id.indexOf('SC_') === 0 || id.indexOf('PS') === 0 || id.indexOf('BM_') === 0;
+        if (isOuter) {
+          s += '<text x="' + t.x + '" y="' + (t.y + r + 16) + '" font-size="11" font-weight="800" fill="#e2e8f0" text-anchor="middle" pointer-events="none">' + t.label + '</text>';
         } else {
-          s+='<text x="'+t.x+'" y="'+(t.y-r-7)+'" font-size="11" font-weight="800" fill="#cbd5e1" text-anchor="middle" pointer-events="none">'+t.label+'</text>';
+          s += '<text x="' + t.x + '" y="' + (t.y - r - 7) + '" font-size="11" font-weight="800" fill="#cbd5e1" text-anchor="middle" pointer-events="none">' + t.label + '</text>';
         }
       }
     });
@@ -1125,81 +1246,208 @@ function screw(x,y){
 
   function bindBoardEvents(){
     var boardArea = document.getElementById('boardArea');
-    if(!boardArea) return;
-    // Terminal click + Button click
-    boardArea.addEventListener('click', function(e){
-      if(e.target.closest('.lab-knob')) return;
-      var btn = e.target.closest('.lab-btn');
-      if(btn){
-        e.stopPropagation();
-        var id = btn.dataset.btn;
-        if(BTN_DEFS[id]) BTN_DEFS[id]();
+    if (!boardArea) return;
+    if (boardArea._labBound) return;
+    boardArea._labBound = true;
+
+    var knobDrag = null;
+
+    boardArea.addEventListener('pointerdown', function(e){
+      var knobEl = e.target.closest('.lab-knob');
+      if (knobEl) {
+        e.preventDefault();
+        var id = knobEl.dataset.knob;
+        var def = (typeof KNOB_DEFS !== 'undefined') ? KNOB_DEFS[id] : null;
+        if (!def) return;
+        knobDrag = { id: id, startY: e.clientY, startVal: def.get(), moved: false, def: def, el: knobEl };
+        try { knobEl.setPointerCapture(e.pointerId); } catch(_){}
         return;
       }
       var term = e.target.closest('.lab-term');
-      if(term) handleTermClick(term.dataset.tid);
+      if (term) {
+        e.preventDefault();
+        var tid = term.dataset.tid;
+        var t = TERMS[tid];
+        if (!t) return;
+        state._drag = { from: tid, x: t.x, y: t.y, startX: e.clientX, startY: e.clientY, moved: false };
+        try { boardArea.setPointerCapture(e.pointerId); } catch(_){}
+        if (window.LabSound) window.LabSound.click();
+        if (IS_TOUCH && typeof haptic === 'function') haptic(15);
+        refreshTerms();
+      }
     });
-    // Knob drag + click
-    var dragState = null;
-    boardArea.addEventListener('pointerdown', function(e){
-      var knobEl = e.target.closest('.lab-knob');
-      if(!knobEl) return;
-      e.preventDefault();
-      var id = knobEl.dataset.knob;
-      var def = KNOB_DEFS[id];
-      if(!def) return;
-      var startVal = def.get();
-      dragState = { id:id, startY:e.clientY, startVal:startVal, moved:false, def:def, el:knobEl };
-      try { knobEl.setPointerCapture(e.pointerId); } catch(_){}
-    });
+
     boardArea.addEventListener('pointermove', function(e){
-      if(!dragState) return;
-      var dy = dragState.startY - e.clientY;
-      if(Math.abs(dy) > 4) dragState.moved = true;
-      var step = dragState.def.step ? dragState.def.step() : 1;
-      var deltaSteps = Math.round(dy / 20);
-      var newVal = dragState.startVal + deltaSteps * step;
-      dragState.def.set(newVal);
-      var angle = dragState.def.angle ? dragState.def.angle(dragState.def.get()) : 0;
-      var rot = dragState.el.querySelector('.knob-rot');
-      if(rot){
-        var cx = rot.getAttribute('data-cx'), cy = rot.getAttribute('data-cy');
-        rot.setAttribute('transform', 'rotate('+angle+' '+cx+' '+cy+')');
+      if (knobDrag) {
+        var dy = knobDrag.startY - e.clientY;
+        if (Math.abs(dy) > 4) knobDrag.moved = true;
+        var step = knobDrag.def.step ? knobDrag.def.step() : 1;
+        var deltaSteps = Math.round(dy / 20);
+        var newVal = knobDrag.startVal + deltaSteps * step;
+        knobDrag.def.set(newVal);
+        var angle = knobDrag.def.angle ? knobDrag.def.angle(knobDrag.def.get()) : 0;
+        var rot = knobDrag.el.querySelector('.knob-rot');
+        if (rot) {
+          var cx = rot.getAttribute('data-cx'), cy = rot.getAttribute('data-cy');
+          rot.setAttribute('transform', 'rotate(' + angle + ' ' + cx + ' ' + cy + ')');
+        }
+        if (typeof updateScopeWave === 'function') updateScopeWave();
+        if (typeof drawMeters === 'function') drawMeters();
+        return;
       }
-      updateScopeWave(); drawMeters();
-    });
-    function endDrag(e){
-      if(!dragState) return;
-      if(!dragState.moved){
-        var step = dragState.def.step ? dragState.def.step() : 1;
-        dragState.def.set(dragState.def.get() + step);
-        refreshBoard();
+      if (state._drag) {
+        var drag = state._drag;
+        var ddx = e.clientX - drag.startX, ddy = e.clientY - drag.startY;
+        if (Math.sqrt(ddx*ddx + ddy*ddy) > 10) drag.moved = true;
+        if (drag.moved) {
+          var svg = document.getElementById('boardSvg');
+          if (!svg) return;
+          var pt = svg.createSVGPoint();
+          pt.x = e.clientX; pt.y = e.clientY;
+          var sp = pt.matrixTransform(svg.getScreenCTM().inverse());
+          drag.x = sp.x; drag.y = sp.y;
+          var best = null, bestDist = 100;
+          for (var id in TERMS) {
+            if (id === drag.from) continue;
+            var tt = TERMS[id];
+            var xdd = tt.x - sp.x, ydd = tt.y - sp.y;
+            var d = Math.sqrt(xdd*xdd + ydd*ydd);
+            if (d < bestDist) { bestDist = d; best = id; }
+          }
+          if (best !== state._hoverTerm) {
+            state._hoverTerm = best;
+            if (best && IS_TOUCH && typeof haptic === 'function') haptic(5);
+            refreshTerms();
+          }
+          if (typeof drawPreviewWire === 'function') drawPreviewWire();
+        }
+        return;
+      }
+      if (state.pending) {
+        var hoverT = e.target.closest('.lab-term');
+        if (hoverT && hoverT.dataset.tid !== state.pending) {
+          if (state._hoverTerm !== hoverT.dataset.tid) {
+            state._hoverTerm = hoverT.dataset.tid;
+            refreshTerms();
+            if (typeof drawPreviewWire === 'function') drawPreviewWire();
+          }
+        } else if (state._hoverTerm) {
+          state._hoverTerm = null;
+          refreshTerms();
+          if (typeof drawPreviewWire === 'function') drawPreviewWire();
+        }
       } else {
-        refreshBoard();
+        var tt2 = document.getElementById('labTooltip');
+        var hoverTerm = e.target.closest('.lab-term');
+        if (hoverTerm && tt2) {
+          var t2 = TERMS[hoverTerm.dataset.tid];
+          if (t2) {
+            tt2.innerHTML = '<b>' + t2.label + '</b>' +
+              '<div class="tt-role">' + t2.role + '</div>' +
+              (t2.hint ? '<div class="tt-hint">' + t2.hint + '</div>' : '');
+            var xx = e.clientX + 14, yy = e.clientY + 14;
+            if (xx + 250 > window.innerWidth) xx = e.clientX - 260;
+            if (yy + 100 > window.innerHeight) yy = e.clientY - 120;
+            tt2.style.left = xx + 'px'; tt2.style.top = yy + 'px';
+            tt2.classList.add('show');
+          }
+        } else if (tt2) tt2.classList.remove('show');
       }
-      dragState = null;
-    }
-    boardArea.addEventListener('pointerup', endDrag);
-    boardArea.addEventListener('pointercancel', function(){ dragState=null; });
-    // Tooltip for terminals
-    boardArea.addEventListener('mousemove', function(e){
-      var el = e.target.closest('.lab-term');
-      var tt = document.getElementById('labTooltip');
-      if(!el || !tt){ if(tt) tt.classList.remove('show'); return; }
-      var t = TERMS[el.dataset.tid];
-      if(!t) return;
-      tt.innerHTML = '<b>'+t.label+'</b>' +
-        '<div class="tt-role">'+t.role+'</div>' +
-        (t.hint ? '<div class="tt-hint">'+t.hint+'</div>' : '');
-      var x = e.clientX + 14, y = e.clientY + 14;
-      if(x + 250 > window.innerWidth) x = e.clientX - 260;
-      if(y + 100 > window.innerHeight) y = e.clientY - 120;
-      tt.style.left = x + 'px'; tt.style.top = y + 'px';
-      tt.classList.add('show');
     });
+
+    boardArea.addEventListener('pointerup', function(e){
+      if (knobDrag) {
+        var wasMoved = knobDrag.moved;
+        var def = knobDrag.def;
+        knobDrag = null;
+        if (!wasMoved) {
+          var step = def.step ? def.step() : 1;
+          def.set(def.get() + step);
+        }
+        if (typeof refreshBoard === 'function') refreshBoard();
+        return;
+      }
+      if (state._drag) {
+        var drag = state._drag;
+        state._drag = null;
+        if (drag.moved && state._hoverTerm && state._hoverTerm !== drag.from) {
+          var from = drag.from, to = state._hoverTerm;
+          state._hoverTerm = null;
+          if (typeof drawPreviewWire === 'function') drawPreviewWire();
+          refreshTerms();
+          if (typeof handleTermConnection === 'function') handleTermConnection(from, to);
+        } else if (!drag.moved) {
+          state._hoverTerm = null;
+          if (typeof drawPreviewWire === 'function') drawPreviewWire();
+          refreshTerms();
+          if (state.pending === drag.from) {
+            state.pending = null;
+            updateHint('أُلغي التحديد');
+            refreshTerms();
+          } else if (state.pending) {
+            if (typeof handleTermConnection === 'function') handleTermConnection(state.pending, drag.from);
+          } else {
+            state.pending = drag.from;
+            if (window.LabSound) window.LabSound.click();
+            if (IS_TOUCH && typeof haptic === 'function') haptic(15);
+            var _t = TERMS[drag.from];
+            updateHint('✓ ' + (_t ? (_t.label + ' — ' + _t.role) : drag.from) + ' · اختر الطرف الثاني');
+            refreshTerms();
+          }
+        } else {
+          state._hoverTerm = null;
+          if (typeof drawPreviewWire === 'function') drawPreviewWire();
+          refreshTerms();
+        }
+      }
+    });
+
+    boardArea.addEventListener('pointercancel', function(e){
+      knobDrag = null;
+      state._drag = null;
+      state._hoverTerm = null;
+      if (typeof drawPreviewWire === 'function') drawPreviewWire();
+      refreshTerms();
+    });
+
+    boardArea.addEventListener('click', function(e){
+      var btn = e.target.closest('.lab-btn');
+      if (btn) {
+        e.stopPropagation();
+        var id = btn.dataset.btn;
+        if (typeof BTN_DEFS !== 'undefined' && BTN_DEFS[id]) BTN_DEFS[id]();
+        return;
+      }
+      var wire = e.target.closest('.lab-wire.wire-invalid');
+      if (wire) {
+        e.stopPropagation();
+        var idx = parseInt(wire.dataset.wireIdx, 10);
+        if (!isNaN(idx) && state.wires[idx]) {
+          state.wires.splice(idx, 1);
+          if (window.LabSound) window.LabSound.click();
+          if (IS_TOUCH && typeof haptic === 'function') haptic(20);
+          refreshWires(); refreshTerms();
+          if (typeof recalc === 'function') recalc();
+          updateHint('🗑️ تم حذف السلك الخاطئ');
+        }
+        return;
+      }
+      if (state.pending && !e.target.closest('.lab-term') && !e.target.closest('.lab-knob')) {
+        state.pending = null;
+        updateHint('أُلغي التحديد');
+        if (typeof drawPreviewWire === 'function') drawPreviewWire();
+        refreshTerms();
+      }
+    });
+
     boardArea.addEventListener('mouseleave', function(){
       var tt = document.getElementById('labTooltip');
-      if(tt) tt.classList.remove('show');
+      if (tt) tt.classList.remove('show');
+      if (state._hoverTerm && !state._drag) {
+        state._hoverTerm = null;
+        refreshTerms();
+        if (typeof drawPreviewWire === 'function') drawPreviewWire();
+      }
     });
   }
 
