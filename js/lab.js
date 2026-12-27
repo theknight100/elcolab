@@ -1888,26 +1888,71 @@ function refreshBoard(){
     } catch(e) { return false; }
   }
 
-  function setupMobileStudio() {
+  
+  function tryAutoRotate() {
+    return new Promise(function(resolve) {
+      var docEl = document.documentElement;
+      var fsPromise;
+      try {
+        if (docEl.requestFullscreen) {
+          fsPromise = docEl.requestFullscreen();
+        } else if (docEl.webkitRequestFullscreen) {
+          docEl.webkitRequestFullscreen();
+          fsPromise = Promise.resolve();
+        } else {
+          resolve(false); return;
+        }
+      } catch(e) { resolve(false); return; }
+      fsPromise.then(function() {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape')
+            .then(function() { resolve(true); })
+            .catch(function() { resolve(false); });
+        } else { resolve(false); }
+      }).catch(function() { resolve(false); });
+    });
+  }
+
+  function setRotateState(state) {
+    var el = document.getElementById('rotatePrompt');
+    if (el) el.setAttribute('data-state', state);
+  }
+
+function setupMobileStudio() {
     if (_studioInitialized) return;
     _studioInitialized = true;
 
-    if (!document.getElementById('rotatePrompt')) {
-      document.body.insertAdjacentHTML('beforeend',
-        '<div class="rotate-prompt" id="rotatePrompt">' +
-          '<div class="rotate-prompt-inner">' +
+    // Always rebuild prompt (idempotent)
+    var oldRP = document.getElementById('rotatePrompt');
+    if (oldRP) oldRP.remove();
+    document.body.insertAdjacentHTML('beforeend',
+      '<div class="rotate-prompt" id="rotatePrompt" data-state="ask">' +
+        '<div class="rotate-prompt-inner">' +
+          '<div class="rotate-state rotate-state-ask">' +
             '<div class="rotate-icon">📱</div>' +
             '<div class="rotate-arrow">⟳</div>' +
             '<h2>أدر هاتفك أفقياً</h2>' +
             '<p>للحصول على أفضل تجربة — مساحة أكبر ورؤية أوضح للبورد</p>' +
             '<div class="rotate-actions">' +
-              '<button class="rotate-btn rotate-btn-primary" id="rotateOk">حسناً، سأدير</button>' +
+              '<button class="rotate-btn rotate-btn-primary" id="rotateOk">حاول الإدارة التلقائية</button>' +
               '<button class="rotate-btn rotate-btn-secondary" id="rotateSkip">متابعة عمودياً</button>' +
             '</div>' +
           '</div>' +
-        '</div>'
-      );
-    }
+          '<div class="rotate-state rotate-state-waiting">' +
+            '<div class="rotate-waiting-icon">📱</div>' +
+            '<h2>أدر هاتفك الآن</h2>' +
+            '<p>قم بإدارة هاتفك يدوياً إلى الوضع الأفقي<br>— سنكتشف ذلك تلقائياً</p>' +
+            '<div class="rotate-waiting-pulse"></div>' +
+            '<button class="rotate-btn rotate-btn-secondary" id="rotateCancel">رجوع</button>' +
+          '</div>' +
+          '<div class="rotate-state rotate-state-detected">' +
+            '<div class="rotate-detected-icon">✓</div>' +
+            '<h2>ممتاز! 🎉</h2>' +
+            '<p>جارٍ تجهيز المساحة...</p>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
 
     if (!document.getElementById('studioTop')) {
       document.body.insertAdjacentHTML('beforeend',
@@ -1966,13 +2011,19 @@ function refreshBoard(){
 
     var rotateOk = byId('rotateOk');
     var rotateSkip = byId('rotateSkip');
+    var rotateCancel = byId('rotateCancel');
     if (rotateOk) rotateOk.onclick = function() {
-      hideRotatePrompt();
-      try { localStorage.setItem(_ROTATE_KEY, String(Date.now())); } catch(e){}
+      if (window.LabSound) { try { window.LabSound.click(); } catch(e){} }
+      tryAutoRotate().then(function() {
+        setRotateState('waiting');
+      });
     };
     if (rotateSkip) rotateSkip.onclick = function() {
       hideRotatePrompt();
       try { localStorage.setItem(_ROTATE_KEY, String(Date.now())); } catch(e){}
+    };
+    if (rotateCancel) rotateCancel.onclick = function() {
+      setRotateState('ask');
     };
 
     var studioExit = byId('studioExit');
@@ -2024,6 +2075,24 @@ function refreshBoard(){
         if (typeof haptic === 'function') haptic(10);
       };
     });
+    // Swipe down on panel header to close
+    var _guideEl = document.querySelector('.lab-guide');
+    if (_guideEl) {
+      var _panelStartY = 0, _panelStarted = false;
+      _guideEl.addEventListener('touchstart', function(e) {
+        if (!document.body.classList.contains('panel-open')) return;
+        if (e.target.closest('.sp-header')) {
+          _panelStartY = e.touches[0].clientY; _panelStarted = true;
+        }
+      }, {passive: true});
+      _guideEl.addEventListener('touchmove', function(e) {
+        if (!_panelStarted || !_panelStartY) return;
+        var dy = e.touches[0].clientY - _panelStartY;
+        if (dy > 50) { closeStudioPanel(); _panelStartY = 0; _panelStarted = false; }
+      }, {passive: true});
+      _guideEl.addEventListener('touchend', function() { _panelStartY = 0; _panelStarted = false; }, {passive: true});
+    }
+
   }
 
   function applyOrientationState() {
@@ -2033,17 +2102,35 @@ function refreshBoard(){
       return;
     }
     if (isLandscapeViewport()) {
-      hideRotatePrompt();
+      var rp = document.getElementById('rotatePrompt');
+      var wasWaiting = rp && rp.classList.contains('show') && rp.getAttribute('data-state') === 'waiting';
+      if (wasWaiting) {
+        setRotateState('detected');
+        if (window.LabSound && window.LabSound.achievement) {
+          try { window.LabSound.achievement(); } catch(e) {}
+        }
+        setTimeout(function() { hideRotatePrompt(); }, 700);
+      } else {
+        hideRotatePrompt();
+      }
       if (!document.body.classList.contains('studio-mode')) enterStudio();
     } else {
       exitStudio();
-      if (!isRotateDismissed()) showRotatePrompt();
+      if (!isRotateDismissed()) {
+        var rp2 = document.getElementById('rotatePrompt');
+        if (!rp2 || !rp2.classList.contains('show')) {
+          showRotatePrompt();
+        }
+      }
     }
   }
 
   function showRotatePrompt() {
     var el = document.getElementById('rotatePrompt');
-    if (el) el.classList.add('show');
+    if (el) {
+      el.setAttribute('data-state', 'ask');
+      el.classList.add('show');
+    }
   }
   function hideRotatePrompt() {
     var el = document.getElementById('rotatePrompt');
@@ -2126,6 +2213,13 @@ function refreshBoard(){
     }
     document.querySelectorAll('.studio-tab').forEach(function(b) { b.classList.remove('active'); });
   }
+
+  
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && document.body.classList.contains('studio-mode')) {
+      exitStudio();
+    }
+  });
 
   setTimeout(setupMobileStudio, 100);
 

@@ -1188,3 +1188,60 @@ html body[data-page="lab"] {
 @media (prefers-reduced-motion: reduce) {
   .preview-wire path, .floating-xp { animation: none; }
 }
+
+/* ═══════════════════════════════════════════════════════
+   STUDIO MODE v2 — 3-state rotate + polish
+   ═══════════════════════════════════════════════════════ */
+
+.rotate-prompt .rotate-state { display: none; }
+.rotate-prompt[data-state="ask"] .rotate-state-ask { display: block; }
+.rotate-prompt[data-state="waiting"] .rotate-state-waiting { display: block; }
+.rotate-prompt[data-state="detected"] .rotate-state-detected { display: block; }
+
+.rotate-waiting-icon {
+  font-size: 90px; display: inline-block; margin-bottom: 8px;
+  animation: rotateWaiting 2.2s ease-in-out infinite;
+}
+@keyframes rotateWaiting {
+  0%, 15% { transform: rotate(0deg) scale(1); }
+  35%, 65% { transform: rotate(-90deg) scale(1.15); }
+  85%, 100% { transform: rotate(0deg) scale(1); }
+}
+
+.rotate-waiting-pulse {
+  width: 60px; height: 60px; border-radius: 50%;
+  border: 3px solid rgba(124, 58, 237, 0.65);
+  margin: 12px auto 18px;
+  animation: waitingPulse 1.5s ease-out infinite;
+}
+@keyframes waitingPulse {
+  0% { transform: scale(0.6); opacity: 1; }
+  100% { transform: scale(2); opacity: 0; }
+}
+
+.rotate-detected-icon {
+  font-size: 90px; color: #4ade80; display: inline-block; margin-bottom: 8px;
+  animation: detectedBounce 0.6s cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+@keyframes detectedBounce {
+  0% { transform: scale(0.3); opacity: 0; }
+  60% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* Studio polish */
+body.studio-mode .lab-studio-top { height: 40px !important; }
+.studio-btn { width: 32px !important; height: 32px !important; }
+body.studio-mode .lab-studio-tabs { height: 44px !important; }
+body.studio-mode.panel-open .lab-guide { bottom: 44px !important; }
+body.studio-mode .lab-board-area { padding: 40px 0 44px !important; }
+
+.sp-header { cursor: grab; user-select: none; -webkit-user-select: none; }
+.sp-header::before {
+  content: ''; display: block; width: 40px; height: 4px; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.3); margin: 0 auto 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-waiting-icon, .rotate-waiting-pulse, .rotate-detected-icon { animation: none !important; }
+}
