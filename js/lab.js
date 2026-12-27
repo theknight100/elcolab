@@ -1407,6 +1407,8 @@ function refreshBoard(){
   function updateHint(msg){ var h=document.getElementById('labHint'); if(h) h.textContent=msg; }
   function updateXP(){ var e=document.getElementById('labXP'); if(e) e.textContent=state.xp; }
   function updateStepsUI(){
+    if (typeof updateStudioUI === 'function') updateStudioUI();
+
     var e=document.getElementById('labSteps');
     if(e) e.textContent=state.stepIndex+'/'+state.exp.steps.length;
     var badge=document.getElementById('guideToggleBadge');
@@ -1613,4 +1615,270 @@ function refreshBoard(){
   render();
   updateStickyStep();
   setTimeout(function() { scrollToStep(false); }, 400);
+
+
+  // ═════════════════════════════════════════════════════════════════
+  // STUDIO MODE + MOBILE TABS + ROTATE PROMPT
+  // ═════════════════════════════════════════════════════════════════
+  
+  var _ROTATE_KEY = 'lab-rotate-dismissed';
+  var _ROTATE_EXPIRY = 24 * 60 * 60 * 1000;
+  var _studioPanel = null;
+  var _studioInitialized = false;
+
+  function isMobileViewport() {
+    return window.matchMedia('(max-width: 900px)').matches;
+  }
+  function isLandscapeViewport() {
+    return window.matchMedia('(orientation: landscape)').matches;
+  }
+  function isRotateDismissed() {
+    try {
+      var v = localStorage.getItem(_ROTATE_KEY);
+      if (!v) return false;
+      return (Date.now() - parseInt(v, 10)) < _ROTATE_EXPIRY;
+    } catch(e) { return false; }
+  }
+
+  function setupMobileStudio() {
+    if (_studioInitialized) return;
+    _studioInitialized = true;
+
+    if (!document.getElementById('rotatePrompt')) {
+      document.body.insertAdjacentHTML('beforeend',
+        '<div class="rotate-prompt" id="rotatePrompt">' +
+          '<div class="rotate-prompt-inner">' +
+            '<div class="rotate-icon">📱</div>' +
+            '<div class="rotate-arrow">⟳</div>' +
+            '<h2>أدر هاتفك أفقياً</h2>' +
+            '<p>للحصول على أفضل تجربة — مساحة أكبر ورؤية أوضح للبورد</p>' +
+            '<div class="rotate-actions">' +
+              '<button class="rotate-btn rotate-btn-primary" id="rotateOk">حسناً، سأدير</button>' +
+              '<button class="rotate-btn rotate-btn-secondary" id="rotateSkip">متابعة عمودياً</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    if (!document.getElementById('studioTop')) {
+      document.body.insertAdjacentHTML('beforeend',
+        '<div class="lab-studio-top" id="studioTop">' +
+          '<button class="studio-btn" id="studioExit" aria-label="إغلاق">✕</button>' +
+          '<div class="studio-info">' +
+            '<span class="studio-step-num" id="studioStepNum">1/6</span>' +
+            '<span class="studio-step-text" id="studioStepText"></span>' +
+          '</div>' +
+          '<button class="studio-btn" id="studioAction" aria-label="أظهر الطرف التالي">👆</button>' +
+          '<button class="studio-btn" id="studioFullscreen" aria-label="ملء الشاشة">⛶</button>' +
+        '</div>' +
+        '<div class="lab-studio-tabs" id="studioTabs">' +
+          '<button class="studio-tab" data-panel="steps" aria-label="الخطوات">📋</button>' +
+          '<button class="studio-tab" data-panel="data" aria-label="القراءات">📊</button>' +
+          '<button class="studio-tab" data-panel="controls" aria-label="التحكم">⚙️</button>' +
+        '</div>'
+      );
+    }
+
+    if (!document.getElementById('mobileTabs')) {
+      document.body.insertAdjacentHTML('beforeend',
+        '<div class="lab-mobile-tabs" id="mobileTabs">' +
+          '<button class="mobile-tab active" data-tab="board"><span>📺</span><small>البورد</small></button>' +
+          '<button class="mobile-tab" data-tab="steps"><span>📋</span><small>الخطوات</small></button>' +
+          '<button class="mobile-tab" data-tab="data"><span>📊</span><small>القراءات</small></button>' +
+          '<button class="mobile-tab" data-tab="controls"><span>⚙️</span><small>التحكم</small></button>' +
+        '</div>'
+      );
+    }
+
+    if (!document.body.dataset.mobileTab) {
+      document.body.dataset.mobileTab = 'board';
+    }
+
+    bindMobileStudioEvents();
+    applyOrientationState();
+
+    window.addEventListener('orientationchange', function() {
+      setTimeout(applyOrientationState, 250);
+    });
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(orientation: landscape)');
+      var h = function() { setTimeout(applyOrientationState, 100); };
+      if (mq.addEventListener) mq.addEventListener('change', h);
+      else if (mq.addListener) mq.addListener(h);
+    }
+    window.addEventListener('resize', function() {
+      clearTimeout(window._labResizeT);
+      window._labResizeT = setTimeout(applyOrientationState, 200);
+    });
+  }
+
+  function bindMobileStudioEvents() {
+    var byId = function(id) { return document.getElementById(id); };
+
+    var rotateOk = byId('rotateOk');
+    var rotateSkip = byId('rotateSkip');
+    if (rotateOk) rotateOk.onclick = function() {
+      hideRotatePrompt();
+      try { localStorage.setItem(_ROTATE_KEY, String(Date.now())); } catch(e){}
+    };
+    if (rotateSkip) rotateSkip.onclick = function() {
+      hideRotatePrompt();
+      try { localStorage.setItem(_ROTATE_KEY, String(Date.now())); } catch(e){}
+    };
+
+    var studioExit = byId('studioExit');
+    if (studioExit) studioExit.onclick = function() {
+      exitStudio();
+      try { localStorage.setItem(_ROTATE_KEY, String(Date.now())); } catch(e){}
+    };
+
+    var studioFullscreen = byId('studioFullscreen');
+    if (studioFullscreen) studioFullscreen.onclick = function() {
+      try {
+        if (!document.fullscreenElement) {
+          if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function(){});
+        } else {
+          if (document.exitFullscreen) document.exitFullscreen().catch(function(){});
+        }
+      } catch(e){}
+    };
+
+    var studioAction = byId('studioAction');
+    if (studioAction) studioAction.onclick = function() {
+      var exp = state.exp;
+      if (!exp || state.stepIndex >= exp.steps.length) return;
+      var sp = exp.steps[state.stepIndex];
+      if (sp && typeof scrollToTerminal === 'function') {
+        scrollToTerminal(sp.to, true);
+        if (typeof haptic === 'function') haptic(15);
+      }
+    };
+
+    document.querySelectorAll('.studio-tab').forEach(function(btn) {
+      btn.onclick = function() {
+        var panel = btn.dataset.panel;
+        if (document.body.classList.contains('panel-open') && _studioPanel === panel) {
+          closeStudioPanel();
+        } else {
+          openStudioPanel(panel);
+        }
+        if (typeof haptic === 'function') haptic(10);
+      };
+    });
+
+    document.querySelectorAll('.mobile-tab').forEach(function(btn) {
+      btn.onclick = function() {
+        document.body.dataset.mobileTab = btn.dataset.tab;
+        document.querySelectorAll('.mobile-tab').forEach(function(b) {
+          b.classList.toggle('active', b === btn);
+        });
+        if (typeof haptic === 'function') haptic(10);
+      };
+    });
+  }
+
+  function applyOrientationState() {
+    if (!isMobileViewport()) {
+      document.body.classList.remove('studio-mode', 'panel-open');
+      document.body.removeAttribute('data-studio-panel');
+      return;
+    }
+    if (isLandscapeViewport()) {
+      hideRotatePrompt();
+      if (!document.body.classList.contains('studio-mode')) enterStudio();
+    } else {
+      exitStudio();
+      if (!isRotateDismissed()) showRotatePrompt();
+    }
+  }
+
+  function showRotatePrompt() {
+    var el = document.getElementById('rotatePrompt');
+    if (el) el.classList.add('show');
+  }
+  function hideRotatePrompt() {
+    var el = document.getElementById('rotatePrompt');
+    if (el) el.classList.remove('show');
+  }
+
+  function enterStudio() {
+    document.body.classList.add('studio-mode');
+    updateStudioUI();
+    if (state.exp && state.stepIndex < state.exp.steps.length) {
+      var sp = state.exp.steps[state.stepIndex];
+      setTimeout(function() {
+        if (typeof scrollToTerminal === 'function') scrollToTerminal(sp.to, true);
+      }, 450);
+    }
+    if (typeof haptic === 'function') haptic([25, 30, 25]);
+  }
+
+  function exitStudio() {
+    document.body.classList.remove('studio-mode', 'panel-open');
+    document.body.removeAttribute('data-studio-panel');
+    _studioPanel = null;
+    var guide = document.querySelector('.lab-guide');
+    if (guide) {
+      var h = guide.querySelector('.sp-header');
+      if (h) h.remove();
+    }
+    document.querySelectorAll('.studio-tab').forEach(function(b) { b.classList.remove('active'); });
+  }
+
+  function updateStudioUI() {
+    var exp = state.exp;
+    if (!exp) return;
+    var numEl = document.getElementById('studioStepNum');
+    var textEl = document.getElementById('studioStepText');
+    if (!numEl) return;
+    if (state.stepIndex >= exp.steps.length) {
+      numEl.textContent = '✓';
+      if (textEl) textEl.textContent = 'الدائرة مكتملة — شاهد الموجة';
+    } else {
+      var step = exp.steps[state.stepIndex];
+      numEl.textContent = (state.stepIndex + 1) + '/' + exp.steps.length;
+      if (textEl) textEl.textContent = step ? step.desc : '';
+    }
+  }
+
+  function openStudioPanel(panel) {
+    _studioPanel = panel;
+    document.body.classList.add('panel-open');
+    document.body.dataset.studioPanel = panel;
+    var guide = document.querySelector('.lab-guide');
+    if (guide) {
+      var existing = guide.querySelector('.sp-header');
+      if (existing) existing.remove();
+      var titles = { steps: '📋 الخطوات', data: '📊 القراءات', controls: '⚙️ التحكم' };
+      var h = document.createElement('div');
+      h.className = 'sp-header';
+      h.innerHTML = '<span>' + (titles[panel] || '') + '</span>';
+      var closeBtn = document.createElement('button');
+      closeBtn.className = 'sp-close';
+      closeBtn.setAttribute('aria-label', 'إغلاق');
+      closeBtn.textContent = '✕';
+      closeBtn.onclick = closeStudioPanel;
+      h.appendChild(closeBtn);
+      guide.insertBefore(h, guide.firstChild);
+    }
+    document.querySelectorAll('.studio-tab').forEach(function(b) {
+      b.classList.toggle('active', b.dataset.panel === panel);
+    });
+  }
+
+  function closeStudioPanel() {
+    _studioPanel = null;
+    document.body.classList.remove('panel-open');
+    document.body.removeAttribute('data-studio-panel');
+    var guide = document.querySelector('.lab-guide');
+    if (guide) {
+      var h = guide.querySelector('.sp-header');
+      if (h) h.remove();
+    }
+    document.querySelectorAll('.studio-tab').forEach(function(b) { b.classList.remove('active'); });
+  }
+
+  setTimeout(setupMobileStudio, 100);
+
 })();
